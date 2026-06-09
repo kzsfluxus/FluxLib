@@ -1,0 +1,197 @@
+-- ============================================================
+-- Könyvtári Rendszer — 1. fázis adatbázis-séma (PostgreSQL)
+-- Egyetlen adatbázis: relációs + (később) vektor + JSONB + FTS.
+-- ============================================================
+
+-- Kiterjesztések (a vector/unaccent a 2. fázisban lesz aktív használatban,
+-- de már most engedélyezzük, hogy a séma egységesen bővíthető legyen).
+CREATE EXTENSION IF NOT EXISTS pgcrypto;   -- gen_random_uuid()
+CREATE EXTENSION IF NOT EXISTS vector;     -- pgvector (2. fázis: embeddingek)
+CREATE EXTENSION IF NOT EXISTS unaccent;   -- 2. fázis: ékezet-toleráns FTS
+
+-- ------------------------------------------------------------
+-- Jogosultságkezelés (RBAC)
+-- ------------------------------------------------------------
+CREATE TABLE roles (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name        VARCHAR(50) UNIQUE NOT NULL,   -- 'admin', 'librarian', 'reader'
+    description TEXT
+);
+
+CREATE TABLE permissions (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code        VARCHAR(100) UNIQUE NOT NULL,  -- pl. 'CATALOG_WRITE', 'LOAN_MANAGE'
+    description TEXT
+);
+
+CREATE TABLE role_permissions (
+    role_id       UUID NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+    permission_id UUID NOT NULL REFERENCES permissions(id) ON DELETE CASCADE,
+    PRIMARY KEY (role_id, permission_id)
+);
+
+-- ------------------------------------------------------------
+-- Olvasók (könyvtári tagok)
+-- A kiskorúság NEM tárolt mező: a birth_date a forrás, az életkort és a
+-- kiskorú-státuszt az alkalmazásréteg számítja kölcsönzéskor (az életkor
+-- időfüggő, ezért nem tehető immutable generated column-ba).
+-- ------------------------------------------------------------
+CREATE TABLE readers (
+    id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    full_name         VARCHAR(255) NOT NULL,
+    birth_date        DATE,
+    email             VARCHAR(255),
+    phone             VARCHAR(50),
+    address           TEXT,
+    membership_status VARCHAR(30) NOT NULL DEFAULT 'active'   -- active, suspended, expired
+        CHECK (membership_status IN ('active', 'suspended', 'expired')),
+    guardian_id       UUID REFERENCES readers(id),            -- kezes (kiskorúnál)
+    registered_at     TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ------------------------------------------------------------
+-- Felhasználók (bejelentkező fiókok: személyzet és opcionálisan önkiszolgáló olvasók)
+-- ------------------------------------------------------------
+CREATE TABLE users (
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    username      VARCHAR(255) UNIQUE NOT NULL,
+    password_hash TEXT NOT NULL,
+    email         VARCHAR(255) UNIQUE,
+    role_id       UUID NOT NULL REFERENCES roles(id),
+    reader_id     UUID REFERENCES readers(id),   -- önkiszolgáló olvasói kapcsolat (opcionális)
+    is_active     BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ------------------------------------------------------------
+-- Telephelyek (több telephelyes logika)
+-- ------------------------------------------------------------
+CREATE TABLE branches (
+    id      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name    VARCHAR(255) NOT NULL,
+    address TEXT
+);
+
+-- ------------------------------------------------------------
+-- Bibliográfiai rekord (cím szintű leírás)
+-- A Dublin Core rugalmas metaadat JSONB-ben; az eredeti MARC megőrizve.
+-- (2. fázis: ide kerül az embedding VECTOR és a search_vector tsvector.)
+-- ------------------------------------------------------------
+CREATE TABLE bibliographic_records (
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    title            TEXT NOT NULL,
+    author           TEXT,
+    publisher        TEXT,
+    publication_year INTEGER,
+    isbn             VARCHAR(20),
+    language         VARCHAR(10),
+    description      TEXT,
+    dublin_core      JSONB,        -- szabványos, rugalmas metaadat
+    marc_source      TEXT,         -- eredeti MARC21 rekord (opcionális, import esetén)
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ------------------------------------------------------------
+-- Könyvpéldányok (fizikai darabok)
+-- ------------------------------------------------------------
+CREATE TABLE book_instances (
+    id                       UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    bibliographic_record_id  UUID NOT NULL REFERENCES bibliographic_records(id) ON DELETE RESTRICT,
+    barcode                  VARCHAR(255) UNIQUE NOT NULL,
+    branch_id                UUID REFERENCES branches(id),
+    status                   VARCHAR(30) NOT NULL DEFAULT 'available'
+        CHECK (status IN ('available', 'on_loan', 'reserved', 'withdrawn', 'lost')),
+    condition                VARCHAR(30)   -- new, good, worn, damaged
+        CHECK (condition IS NULL OR condition IN ('new', 'good', 'worn', 'damaged')),
+    acquired_at              DATE
+);
+
+-- ------------------------------------------------------------
+-- Kölcsönzések
+-- ------------------------------------------------------------
+CREATE TABLE loans (
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    book_instance_id UUID NOT NULL REFERENCES book_instances(id),
+    reader_id        UUID NOT NULL REFERENCES readers(id),
+    branch_id        UUID REFERENCES branches(id),    -- hol történt a tranzakció
+    loan_date        TIMESTAMPTZ NOT NULL DEFAULT now(),
+    due_date         TIMESTAMPTZ NOT NULL,
+    return_date      TIMESTAMPTZ,
+    renewed_count    INTEGER NOT NULL DEFAULT 0,
+    overdue_fee      NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+    fee_paid         BOOLEAN NOT NULL DEFAULT FALSE,
+    is_returned      BOOLEAN NOT NULL DEFAULT FALSE
+);
+
+-- ------------------------------------------------------------
+-- Előjegyzések (cím szintű sorban állás)
+-- ------------------------------------------------------------
+CREATE TABLE reservations (
+    id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    bibliographic_record_id UUID NOT NULL REFERENCES bibliographic_records(id),
+    reader_id               UUID NOT NULL REFERENCES readers(id),
+    reserved_at             TIMESTAMPTZ NOT NULL DEFAULT now(),
+    status                  VARCHAR(30) NOT NULL DEFAULT 'waiting'
+        CHECK (status IN ('waiting', 'ready', 'fulfilled', 'cancelled', 'expired')),
+    queue_position          INTEGER
+);
+
+-- ------------------------------------------------------------
+-- Audit-napló (lényeges műveletek)
+-- ------------------------------------------------------------
+CREATE TABLE audit_log (
+    id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    actor_user_id UUID REFERENCES users(id),
+    action        VARCHAR(100) NOT NULL,    -- pl. 'LOAN_CREATE', 'READER_UPDATE'
+    entity_type   VARCHAR(50),
+    entity_id     UUID,
+    details       JSONB,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ============================================================
+-- Indexek
+-- ============================================================
+CREATE INDEX idx_book_instances_record   ON book_instances(bibliographic_record_id);
+CREATE INDEX idx_book_instances_status   ON book_instances(status);
+CREATE INDEX idx_loans_reader            ON loans(reader_id);
+CREATE INDEX idx_loans_instance          ON loans(book_instance_id);
+CREATE INDEX idx_loans_overdue_scan      ON loans(is_returned, due_date);  -- éjszakai díjszámításhoz
+CREATE INDEX idx_reservations_record     ON reservations(bibliographic_record_id, status);
+CREATE INDEX idx_biblio_isbn             ON bibliographic_records(isbn);
+
+-- ============================================================
+-- Kezdő seed: szerepkörök, jogosultságok, hozzárendelés
+-- ============================================================
+INSERT INTO roles (name, description) VALUES
+    ('admin',     'Teljes hozzáférés, rendszer-adminisztráció'),
+    ('librarian', 'Katalógus, olvasók és kölcsönzés kezelése'),
+    ('reader',    'Önkiszolgáló: keresés, saját profil, előjegyzés');
+
+INSERT INTO permissions (code, description) VALUES
+    ('CATALOG_READ',  'Katalógus olvasása'),
+    ('CATALOG_WRITE', 'Katalógus szerkesztése'),
+    ('READER_READ',   'Olvasói adatok olvasása'),
+    ('READER_WRITE',  'Olvasói adatok szerkesztése'),
+    ('LOAN_MANAGE',   'Kölcsönzési műveletek'),
+    ('USER_MANAGE',   'Felhasználók és szerepkörök kezelése');
+
+-- admin: minden jogosultság
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id
+FROM roles r CROSS JOIN permissions p
+WHERE r.name = 'admin';
+
+-- librarian: katalógus + olvasó + kölcsönzés
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id
+FROM roles r JOIN permissions p ON p.code IN
+    ('CATALOG_READ', 'CATALOG_WRITE', 'READER_READ', 'READER_WRITE', 'LOAN_MANAGE')
+WHERE r.name = 'librarian';
+
+-- reader: olvasás + saját olvasói adat
+INSERT INTO role_permissions (role_id, permission_id)
+SELECT r.id, p.id
+FROM roles r JOIN permissions p ON p.code IN ('CATALOG_READ', 'READER_READ')
+WHERE r.name = 'reader';

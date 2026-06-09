@@ -1,0 +1,162 @@
+# Könyvtári Rendszer — Részfeladatok fázisonként
+
+> Egymásra épülő részfeladatok. Minden feladatnál szerepel, **mire épül** (`függ:`)
+> és **mikor tekinthető késznek** (`kész, ha:`). A sorrend a függőségeket követi.
+
+---
+
+## 1. fázis — Mag (működő ILS)
+
+**1.1 — Projekt-alap**
+Repo-struktúra, FastAPI-csontváz, Docker Compose (API + PostgreSQL+pgvector), `.env`-kezelés, `/health` és `/health/db` végpont.
+`függ:` —
+`kész, ha:` `docker compose up` után az API fut, és a `/health/db` zöld.
+
+**1.2 — Adatbázis-séma**
+Alaptáblák (`roles`, `permissions`, `role_permissions`, `users`, `readers`, `branches`, `bibliographic_records`, `book_instances`, `loans`, `reservations`, `audit_log`), indexek, kezdő seed (szerepkörök, jogosultságok).
+`függ:` 1.1
+`kész, ha:` a séma az adatbázis indulásakor automatikusan betöltődik, a seed szerepkörök léteznek.
+
+**1.3 — Hitelesítés + RBAC**
+Jelszó-hash (argon2/bcrypt), bejelentkezés (JWT vagy session), szerepkör-ellenőrző FastAPI-függőség (`require_permission`).
+`függ:` 1.2
+`kész, ha:` védett végpont csak megfelelő jogosultsággal érhető el, jogosulatlan kérés 403-at ad.
+
+**1.4 — Olvasókezelés (CRUD)**
+Olvasó regisztráció/szerkesztés/lekérdezés, kiskorú-számítás (`birth_date` alapján), kezes (`guardian_id`) hozzárendelés és validáció.
+`függ:` 1.2, 1.3
+`kész, ha:` kiskorú olvasó kezes nélkül nem rögzíthető teljes jogúként, az életkor a `birth_date`-ből származik.
+
+**1.5 — Katalógus (CRUD)**
+Bibliográfiai rekord + könyvpéldányok kezelése, példányállapot (`available` / `on_loan` / `reserved` / `withdrawn` / `lost`), telephely-hozzárendelés.
+`függ:` 1.2, 1.3
+`kész, ha:` egy címhez több példány vehető fel, mindegyik önálló állapottal és vonalkóddal.
+
+**1.6 — Kölcsönzési modul**
+Kölcsönzés / visszavétel / hosszabbítás / előjegyzés. Kölcsönzéskor kezesi ellenőrzés kiskorúnál, példányállapot-szinkron, határidő-számítás.
+`függ:` 1.4, 1.5
+`kész, ha:` kölcsönzéskor a példány `on_loan` lesz, visszavételkor `available`, és a kiskorú-szabály érvényesül.
+
+**1.7 — Késedelmi díj**
+Éjszakai háttérfeladat, amely a lejárt, vissza nem hozott kölcsönzésekre kiszámítja és frissíti a díjat, érvényesítve a maximált összeget. (Üzleti logika az alkalmazásrétegben, tesztelhetően — nem tárolt eljárásban.)
+`függ:` 1.6
+`kész, ha:` a feladat lefuttatása után a lejárt tételeken helyes, maximált díj jelenik meg.
+
+**1.8 — MARC21 import**
+`pymarc`-alapú beolvasás, leképezés a `bibliographic_records` sémára, az eredeti rekord megőrzése (`marc_source`), Dublin Core előállítása (`dublin_core` JSONB).
+`függ:` 1.5
+`kész, ha:` egy `.mrc` fájlból a címek és példányok hibamentesen betöltődnek.
+
+**1.9 — Minimális webes frontend**
+Katalógus-lista és -keresés, olvasói profil, kölcsönzési felület. Reszponzív, mobilt is lefedi.
+`függ:` 1.4, 1.5, 1.6
+`kész, ha:` egy könyvtáros a böngészőből végig tud vinni egy kölcsönzést.
+
+**1.10 — Audit-napló + alap tesztek + telepítés-ellenőrzés**
+Lényeges műveletek naplózása (`audit_log`), kulcsfolyamatok automata tesztje, Compose-alapú tiszta indulás ellenőrzése.
+`függ:` 1.3–1.9
+`kész, ha:` üres adatbázisról indulva a rendszer feláll, és a kölcsönzési teszt zöld.
+
+---
+
+## 2. fázis — Keresés
+
+**2.1 — Teljes szöveges keresés (FTS)**
+`tsvector` oszlop a katalóguson, GIN index, magyar konfiguráció (`unaccent` + ékezet-érzéketlenség), keresési végpont.
+`függ:` 1.5
+`kész, ha:` cím/szerző/leírás szerint ékezet-toleráns találatok jönnek, rangsorolva.
+
+**2.2 — Fazettás böngészés**
+Szűrés szerző, kiadási év, nyelv, elérhetőség és (később) téma szerint.
+`függ:` 2.1
+`kész, ha:` a találatok szűrhetők, a fazetták darabszámot mutatnak.
+
+**2.3 — Embedding-pipeline**
+`sentence-transformers` (többnyelvű modell) integráció, `embedding VECTOR(...)` oszlop, embedding-generálás állománygyarapításkor + visszamenőleges feltöltés a meglévő rekordokra.
+`függ:` 1.5, 1.8
+`kész, ha:` minden katalógusrekordhoz tartozik embedding a pgvectorban.
+
+**2.4 — Szemantikus keresés**
+Lekérdezés-embedding → pgvector hasonlósági keresés (koszinusz/L2), végpont.
+`függ:` 2.3
+`kész, ha:` jelentés szerinti (nem csak kulcsszavas) találatok jönnek vissza.
+
+**2.5 — Hibrid rangsor**
+Az FTS és a szemantikus eredmény összefésülése egyetlen, súlyozott találati listába.
+`függ:` 2.1, 2.4
+`kész, ha:` a hibrid lista jobb relevanciát ad, mint külön-külön bármelyik.
+
+---
+
+## 3. fázis — AI-szolgáltatások
+
+**3.1 — Olvasói preferencia-embedding**
+A kölcsönzési/keresési előzményekből aggregált preferencia-vektor előállítása.
+`függ:` 2.3
+`kész, ha:` egy olvasóhoz előzményei alapján kiszámítható egy stabil preferencia-vektor.
+
+**3.2 — Tartalom-alapú ajánló**
+A preferencia-vektorhoz legközelebbi, még nem ismert dokumentumok ajánlása (pgvector).
+`függ:` 3.1
+`kész, ha:` az ajánlások relevánsak, és kiszűrik a már kölcsönzött tételeket.
+
+**3.3 — Helyi LLM integráció (Ollama)**
+Ollama-kapcsolat, prompt-sablon, hibakezelés (időtúllépés, elérhetetlenség).
+`függ:` — (infrastruktúra)
+`kész, ha:` egy teszt-prompt helyi modellről determinisztikusan választ ad.
+
+**3.4 — RAG tudásbázis**
+Szabályzat / GYIK / nyitvatartás szövegeinek darabolása (chunkolás) és embeddingelése a pgvectorba.
+`függ:` 2.3
+`kész, ha:` a tudásbázis kereshető szemantikusan, forrásmegjelöléssel.
+
+**3.5 — RAG-chatbot végpont**
+Kérdés-embedding → releváns részletek lekérése (pgvector) → helyi LLM válaszgenerálás → forráshivatkozás. Ha nincs fedezet a kontextusban, ezt jelzi.
+`függ:` 3.3, 3.4
+`kész, ha:` a chatbot a tudásbázisra alapozva, forrással válaszol, és kontextuson kívüli kérdést elhárít.
+
+**3.6 — Frontend: ajánlások + chat**
+Ajánlások az olvasói profilban, beszélgetőfelület a katalógusban.
+`függ:` 3.2, 3.5
+`kész, ha:` az olvasó a felületen kap ajánlásokat és tud chatelni.
+
+---
+
+## 4. fázis — Digitális / webarchívum (csak valós igény esetén)
+
+**4.1 — Webcrawl + WARC archiválás**
+Ütemezett letöltés (`requests`/`httpx`), szabványos WARC mentés (`warcio`).
+`függ:` — (infrastruktúra)
+`kész, ha:` egy URL-lista archiválódik WARC formátumban, naplózva.
+
+**4.2 — Tartalomkinyerés**
+Fő szöveg és metaadat kinyerése `trafilatura`-val, JSONB tárolás (nem MongoDB).
+`függ:` 4.1
+`kész, ha:` a WARC-ból tiszta szöveg és metaadat áll elő, tárolva.
+
+**4.3 — OCR**
+Szkennelt anyagok és beágyazott PDF-ek szövegesítése `Tesseract`-tel (`lang='hun'`).
+`függ:` 4.2
+`kész, ha:` képi anyagból kereshető szöveg lesz.
+
+**4.4 — NLP-feldolgozás**
+Súlyozott kulcsszó (`KeyBERT`), entitásfelismerés (`spaCy`/`huspacy`), témamodellezés (`BERTopic`).
+`függ:` 4.2
+`kész, ha:` a tartalmakhoz kulcsszó, entitás és téma társul.
+
+**4.5 — Metaadat + indexelés**
+Az AI-metaadat Dublin Core JSONB-vé alakítása, embedding-indexelés a 2.3 pipeline-ba.
+`függ:` 4.4, 2.3
+`kész, ha:` az archivált tartalmak ugyanúgy kereshetők, mint a katalógus.
+
+**4.6 — Különgyűjteményi keresőfelület**
+Természetes nyelvű, szemantikus keresőfelület a különgyűjteményekhez.
+`függ:` 4.5, 2.4
+`kész, ha:` a kutató természetes nyelven, szemantikusan keres az archívumban.
+
+---
+
+## Indulás
+
+Az **1.1** és **1.2** részfeladat elkészült (lásd a `konyvtari-rendszer/` mappát):
+futtatható projekt-csontváz + teljes adatbázis-séma. A következő lépés a **1.3 — Hitelesítés + RBAC**.
