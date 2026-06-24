@@ -15,7 +15,7 @@ from fastapi import FastAPI
 
 from db import create_pool
 from fees import apply_overdue_fees
-from routers import auth, catalog, loans, readers, reservations
+from routers import auth, catalog, loans, marc_import, readers, reservations
 from security import hash_password
 
 # Az éjszakai díjszámítás órája (helyi idő szerint), env-ből felülírható.
@@ -78,6 +78,7 @@ app = FastAPI(title="Könyvtári Rendszer API", version="0.3.0", lifespan=lifesp
 app.include_router(auth.router)
 app.include_router(readers.router)
 app.include_router(catalog.router)
+app.include_router(marc_import.router)
 app.include_router(loans.router)
 app.include_router(reservations.router)
 

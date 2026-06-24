@@ -43,6 +43,22 @@ cd api && pip install -r requirements.txt && pytest
 A tesztek élő adatbázis nélkül futnak (a poolt FakePool, a hitelesítést
 `dependency_overrides` helyettesíti).
 
+## MARC21 import (1.8)
+
+`.mrc` állomány feltöltése a katalógusba (`pymarc`): cím szintű rekord +
+példányok, Dublin Core előállítással, az eredeti MARC megőrzésével
+(`marc_source`). A példányok a **949** tételmezőből jönnek (vonalkód: `$i`,
+telephely-kód: `$b`). Hibás rekord (hiányzó cím, duplikált vonalkód) kimarad,
+és a válasz hibalistájába kerül — az import nem áll meg.
+
+```bash
+# minta állomány: db/sample/sample.mrc (3 cím, 6 példány)
+curl -s -X POST localhost:8000/catalog/import/marc \
+  -H "Authorization: Bearer $TOKEN" \
+  -F 'file=@db/sample/sample.mrc'
+# → {"records_imported":3,"instances_imported":6,"skipped":0,"errors":[]}
+```
+
 ## Jelenlegi állapot
 
 - [x] 1.1 Projekt-alap (Compose, FastAPI, health végpontok)
@@ -52,8 +68,8 @@ A tesztek élő adatbázis nélkül futnak (a poolt FakePool, a hitelesítést
 - [x] 1.5 Katalógus (bibliográfiai rekord + példányok CRUD)
 - [x] 1.6 Kölcsönzés (kölcsönzés/visszavétel/hosszabbítás + előjegyzés)
 - [x] 1.7 Késedelmi díj (éjszakai háttérfeladat + `POST /loans/overdue/run`)
-- [ ] 1.8 MARC21 import  ← következő
-- [ ] 1.9 Webes frontend
+- [x] 1.8 MARC21 import (pymarc, Dublin Core, `POST /catalog/import/marc`)
+- [ ] 1.9 Webes frontend  ← következő
 - [ ] 1.10 Audit + tesztek
 
 A teljes részfeladat-lista: `Konyvtari_rendszer_feladatlista.md`.

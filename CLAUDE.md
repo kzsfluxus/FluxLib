@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **FluxLib** (Könyvtári Rendszer) is a realistic, maintainable ILS (Integrated Library System) built with Python/FastAPI, PostgreSQL + pgvector, and a web frontend. Development is AI-phase-structured per `Konyvtari_rendszer_feladatlista.md`.
 
-Current state: Phase 1.1 (skeleton), 1.2 (DB schema), 1.3 (auth + RBAC: JWT, argon2, `require_permission`), 1.4 (reader CRUD + minor/guardian logic), 1.5 (catalog: bibliographic records + book instances CRUD), 1.6 (loans: borrow/return/renew + reservations), and 1.7 (overdue fees: nightly APScheduler job + manual `POST /loans/overdue/run`) are complete. Next: **1.8 — MARC21 import**.
+Current state: Phase 1.1 (skeleton), 1.2 (DB schema), 1.3 (auth + RBAC: JWT, argon2, `require_permission`), 1.4 (reader CRUD + minor/guardian logic), 1.5 (catalog: bibliographic records + book instances CRUD), 1.6 (loans: borrow/return/renew + reservations), 1.7 (overdue fees: nightly APScheduler job + manual `POST /loans/overdue/run`), and 1.8 (MARC21 import: pymarc → bib records + instances, Dublin Core, `POST /catalog/import/marc`) are complete. Next: **1.9 — Minimal web frontend (i18n: en/hu/fr/de)**.
 
 ## Running the project
 
@@ -30,16 +30,19 @@ api/                 # FastAPI application
   security.py        # argon2 hashing + JWT encode/decode (no FastAPI/DB deps)
   deps.py            # get_current_user (401) + require_permission(code) (403)
   fees.py            # overdue-fee logic: compute_overdue_fee + apply_overdue_fees (1.7)
+  marc.py            # MARC21 → bib/instances mapping + Dublin Core (pymarc, 1.8)
   routers/auth.py    # POST /auth/login, GET /auth/me, GET /auth/protected (demo)
   routers/readers.py       # reader CRUD + minor/guardian validation (1.4)
   routers/catalog.py       # bibliographic records + book instances CRUD (1.5)
+  routers/marc_import.py   # POST /catalog/import/marc — .mrc upload → catalog (1.8)
   routers/loans.py         # borrow / return / renew (1.6) + POST /overdue/run (1.7)
   routers/reservations.py  # title-level reservations queue (1.6)
   conftest.py        # FakePool + dependency-override fixtures (tests run without DB)
-  tests/             # pytest: security, login/RBAC, readers, catalog, loans, reservations
+  tests/             # pytest: security, login/RBAC, readers, catalog, loans, reservations, fees, marc
   Dockerfile, requirements.txt
 db/
   schema.sql         # PostgreSQL schema + seed (auto-loaded on first DB startup)
+  sample/sample.mrc  # sample MARC21 file for import testing (1.8)
 frontend/
   i18n/locales/      # en/hu/fr/de translation scaffolding (UI itself is Phase 1.9)
 docker-compose.yml
@@ -61,6 +64,7 @@ Key design decisions baked into the schema:
 - **readers vs. users**: `readers` are library members (physical people); `users` are login accounts (staff + optional self-service readers). A `user` may optionally link to a `reader` via `reader_id`.
 - **Minor age logic**: `readers.birth_date` is the source of truth. There is no `is_minor` column — age and minor status are computed in the application layer at loan time (age is time-dependent, cannot be a `GENERATED COLUMN`).
 - **bibliographic_records vs. book_instances**: Title-level metadata lives in `bibliographic_records` (with `dublin_core JSONB` and `marc_source TEXT` for MARC21); physical copies are `book_instances` with individual `status` and `barcode`.
+- **MARC21 import (1.8)**: `marc.py` maps a pymarc record → bib fields + Dublin Core, preserving the original in `marc_source`. Physical copies come from the local **949** item field (barcode in `$i`, branch code in `$b` — constants in `marc.py`). Import is atomic per record (single CTE inserts the bib record + all its instances); a bad record (no title, duplicate barcode) is skipped and reported, not fatal.
 - **Reservations** are title-level (queue against `bibliographic_record_id`), not instance-level.
 - **RBAC**: `roles` → `role_permissions` → `permissions`. Permissions are string codes (`CATALOG_READ`, `CATALOG_WRITE`, `READER_READ`, `READER_WRITE`, `LOAN_MANAGE`, `USER_MANAGE`). Three seeded roles: `admin` (all), `librarian` (catalog + readers + loans), `reader` (read-only self-service).
 - **audit_log** uses `BIGINT GENERATED ALWAYS AS IDENTITY` (not UUID) for append-only high-volume logging.
