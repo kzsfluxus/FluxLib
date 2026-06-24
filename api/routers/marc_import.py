@@ -15,6 +15,7 @@ import asyncpg
 from fastapi import APIRouter, Depends, File, UploadFile
 from pydantic import BaseModel
 
+from audit import MARC_IMPORT, record_audit
 from db import get_pool
 from deps import require_permission
 from marc import parse_records, record_to_bib, record_to_instances
@@ -55,10 +56,10 @@ SELECT (SELECT id FROM new_rec) AS record_id,
 @router.post(
     "/marc",
     response_model=ImportResult,
-    dependencies=[Depends(require_permission("CATALOG_WRITE"))],
 )
 async def import_marc(
     file: UploadFile = File(...),
+    user: dict = Depends(require_permission("CATALOG_WRITE")),
     pool: asyncpg.Pool = Depends(get_pool),
 ):
     """MARC21 (.mrc) állomány importja: címek és példányok betöltése."""
@@ -102,6 +103,17 @@ async def import_marc(
         records_imported += 1
         instances_imported += row["instance_count"]
 
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=MARC_IMPORT,
+        details={
+            "filename": file.filename,
+            "records_imported": records_imported,
+            "instances_imported": instances_imported,
+            "skipped": skipped,
+        },
+    )
     return ImportResult(
         records_imported=records_imported,
         instances_imported=instances_imported,

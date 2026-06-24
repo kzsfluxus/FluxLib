@@ -23,6 +23,14 @@ import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel
 
+from audit import (
+    ENTITY_LOAN,
+    LOAN_CREATE,
+    LOAN_RENEW,
+    LOAN_RETURN,
+    OVERDUE_RUN,
+    record_audit,
+)
 from db import get_pool
 from deps import require_permission
 from fees import apply_overdue_fees
@@ -114,10 +122,10 @@ def _loan_to_response(row) -> LoanResponse:
     "",
     response_model=LoanResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("LOAN_MANAGE"))],
 )
 async def create_loan(
     data: LoanCreate,
+    user: dict = Depends(require_permission("LOAN_MANAGE")),
     pool: asyncpg.Pool = Depends(get_pool),
 ):
     """Kölcsönzés: a példány ``on_loan`` lesz, a kiskorú-szabály érvényesül."""
@@ -172,6 +180,17 @@ async def create_loan(
         data.reader_id,
         data.branch_id,
         due_date,
+    )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=LOAN_CREATE,
+        entity_type=ENTITY_LOAN,
+        entity_id=row["id"],
+        details={
+            "book_instance_id": str(data.book_instance_id),
+            "reader_id": str(data.reader_id),
+        },
     )
     return _loan_to_response(row)
 
@@ -228,10 +247,10 @@ async def get_loan(
 @router.post(
     "/{loan_id}/return",
     response_model=LoanResponse,
-    dependencies=[Depends(require_permission("LOAN_MANAGE"))],
 )
 async def return_loan(
     loan_id: UUID,
+    user: dict = Depends(require_permission("LOAN_MANAGE")),
     pool: asyncpg.Pool = Depends(get_pool),
 ):
     """Visszavétel: a kölcsönzés lezárul, a példány ``available`` lesz."""
@@ -263,16 +282,23 @@ async def return_loan(
         """,
         loan_id,
     )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=LOAN_RETURN,
+        entity_type=ENTITY_LOAN,
+        entity_id=loan_id,
+    )
     return _loan_to_response(row)
 
 
 @router.post(
     "/{loan_id}/renew",
     response_model=LoanResponse,
-    dependencies=[Depends(require_permission("LOAN_MANAGE"))],
 )
 async def renew_loan(
     loan_id: UUID,
+    user: dict = Depends(require_permission("LOAN_MANAGE")),
     pool: asyncpg.Pool = Depends(get_pool),
 ):
     """Hosszabbítás: új határidő, ha a limit alatt van és nincs rá előjegyzés."""
@@ -325,6 +351,14 @@ async def renew_loan(
         loan_id,
         new_due,
     )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=LOAN_RENEW,
+        entity_type=ENTITY_LOAN,
+        entity_id=loan_id,
+        details={"new_due_date": str(new_due), "renewed_count": row["renewed_count"]},
+    )
     return _loan_to_response(row)
 
 
@@ -333,12 +367,19 @@ async def renew_loan(
 @router.post(
     "/overdue/run",
     response_model=OverdueRunResult,
-    dependencies=[Depends(require_permission("LOAN_MANAGE"))],
 )
 async def run_overdue_fees(
+    user: dict = Depends(require_permission("LOAN_MANAGE")),
     pool: asyncpg.Pool = Depends(get_pool),
 ):
     """A késedelmi-díj számítás manuális futtatása (ugyanaz, amit az éjszakai
     háttérfeladat hív). A lejárt, vissza nem hozott kölcsönzések díja frissül,
     maximált összegig. Idempotens: ismételt hívás ugyanazt az eredményt adja."""
-    return await apply_overdue_fees(pool)
+    result = await apply_overdue_fees(pool)
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=OVERDUE_RUN,
+        details={"scanned": result["scanned"], "updated": result["updated"]},
+    )
+    return result

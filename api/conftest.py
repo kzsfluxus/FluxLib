@@ -10,7 +10,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from db import get_pool
-from routers import auth, catalog, loans, marc_import, readers, reservations
+from routers import audit, auth, catalog, loans, marc_import, readers, reservations
 
 
 class FakePool:
@@ -48,6 +48,7 @@ def build_app() -> FastAPI:
     app.include_router(marc_import.router)
     app.include_router(loans.router)
     app.include_router(reservations.router)
+    app.include_router(audit.router)
     return app
 
 

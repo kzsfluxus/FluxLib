@@ -21,6 +21,17 @@ import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
 
+from audit import (
+    ENTITY_INSTANCE,
+    ENTITY_RECORD,
+    INSTANCE_CREATE,
+    INSTANCE_DELETE,
+    INSTANCE_UPDATE,
+    RECORD_CREATE,
+    RECORD_DELETE,
+    RECORD_UPDATE,
+    record_audit,
+)
 from db import get_pool
 from deps import require_permission
 
@@ -181,10 +192,10 @@ def _build_update(fields: dict, json_cols: set[str]) -> tuple[str, list]:
     "/records",
     response_model=BibRecordResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("CATALOG_WRITE"))],
 )
 async def create_record(
     data: BibRecordCreate,
+    user: dict = Depends(require_permission("CATALOG_WRITE")),
     pool: asyncpg.Pool = Depends(get_pool),
 ):
     """Új bibliográfiai (cím szintű) rekord rögzítése."""
@@ -205,6 +216,14 @@ async def create_record(
         data.description,
         json.dumps(data.dublin_core) if data.dublin_core is not None else None,
         data.marc_source,
+    )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=RECORD_CREATE,
+        entity_type=ENTITY_RECORD,
+        entity_id=row["id"],
+        details={"title": row["title"]},
     )
     return _record_to_response(row)
 
@@ -267,11 +286,11 @@ async def get_record(
 @router.patch(
     "/records/{record_id}",
     response_model=BibRecordResponse,
-    dependencies=[Depends(require_permission("CATALOG_WRITE"))],
 )
 async def update_record(
     record_id: UUID,
     data: BibRecordUpdate,
+    user: dict = Depends(require_permission("CATALOG_WRITE")),
     pool: asyncpg.Pool = Depends(get_pool),
 ):
     """Bibliográfiai rekord részleges módosítása."""
@@ -302,16 +321,24 @@ async def update_record(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Rekord nem található."
         )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=RECORD_UPDATE,
+        entity_type=ENTITY_RECORD,
+        entity_id=record_id,
+        details={"changed": sorted(fields)},
+    )
     return _record_to_response(row)
 
 
 @router.delete(
     "/records/{record_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_permission("CATALOG_WRITE"))],
 )
 async def delete_record(
     record_id: UUID,
+    user: dict = Depends(require_permission("CATALOG_WRITE")),
     pool: asyncpg.Pool = Depends(get_pool),
 ):
     """Rekord törlése — csak ha nincs hozzá példány (különben 409)."""
@@ -331,6 +358,13 @@ async def delete_record(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Rekord nem található."
         )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=RECORD_DELETE,
+        entity_type=ENTITY_RECORD,
+        entity_id=record_id,
+    )
 
 
 # ========================================================================
@@ -341,11 +375,11 @@ async def delete_record(
     "/records/{record_id}/instances",
     response_model=BookInstanceResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("CATALOG_WRITE"))],
 )
 async def create_instance(
     record_id: UUID,
     data: BookInstanceCreate,
+    user: dict = Depends(require_permission("CATALOG_WRITE")),
     pool: asyncpg.Pool = Depends(get_pool),
 ):
     """Új fizikai példány felvétele egy címhez (egyedi vonalkóddal)."""
@@ -382,6 +416,14 @@ async def create_instance(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="A megadott telephely (branch_id) nem létezik.",
         )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=INSTANCE_CREATE,
+        entity_type=ENTITY_INSTANCE,
+        entity_id=row["id"],
+        details={"barcode": row["barcode"], "record_id": str(record_id)},
+    )
     return _instance_to_response(row)
 
 
@@ -429,11 +471,11 @@ async def get_instance(
 @router.patch(
     "/instances/{instance_id}",
     response_model=BookInstanceResponse,
-    dependencies=[Depends(require_permission("CATALOG_WRITE"))],
 )
 async def update_instance(
     instance_id: UUID,
     data: BookInstanceUpdate,
+    user: dict = Depends(require_permission("CATALOG_WRITE")),
     pool: asyncpg.Pool = Depends(get_pool),
 ):
     """Példány módosítása (állapot, telephely, vonalkód, beszerzés)."""
@@ -473,16 +515,24 @@ async def update_instance(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Példány nem található."
         )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=INSTANCE_UPDATE,
+        entity_type=ENTITY_INSTANCE,
+        entity_id=instance_id,
+        details={"changed": sorted(fields)},
+    )
     return _instance_to_response(row)
 
 
 @router.delete(
     "/instances/{instance_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_permission("CATALOG_WRITE"))],
 )
 async def delete_instance(
     instance_id: UUID,
+    user: dict = Depends(require_permission("CATALOG_WRITE")),
     pool: asyncpg.Pool = Depends(get_pool),
 ):
     """Példány törlése — ha kölcsönzés hivatkozik rá, 409."""
@@ -499,3 +549,10 @@ async def delete_instance(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Példány nem található."
         )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=INSTANCE_DELETE,
+        entity_type=ENTITY_INSTANCE,
+        entity_id=instance_id,
+    )

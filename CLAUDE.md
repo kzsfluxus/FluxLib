@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **FluxLib** (Könyvtári Rendszer) is a realistic, maintainable ILS (Integrated Library System) built with Python/FastAPI, PostgreSQL + pgvector, and a web frontend. Development is AI-phase-structured per `Konyvtari_rendszer_feladatlista.md`.
 
-Current state: Phase 1.1 (skeleton), 1.2 (DB schema), 1.3 (auth + RBAC: JWT, argon2, `require_permission`), 1.4 (reader CRUD + minor/guardian logic), 1.5 (catalog: bibliographic records + book instances CRUD), 1.6 (loans: borrow/return/renew + reservations), 1.7 (overdue fees: nightly APScheduler job + manual `POST /loans/overdue/run`), 1.8 (MARC21 import: pymarc → bib records + instances, Dublin Core, `POST /catalog/import/marc`), and 1.9 (web frontend: Vue 3 + Vite + Tailwind + vue-i18n, en/hu/fr/de) are complete. Next: **1.10 — Audit log + tests + deployment check**.
+Current state: Phase 1.1 (skeleton), 1.2 (DB schema), 1.3 (auth + RBAC: JWT, argon2, `require_permission`), 1.4 (reader CRUD + minor/guardian logic), 1.5 (catalog: bibliographic records + book instances CRUD), 1.6 (loans: borrow/return/renew + reservations), 1.7 (overdue fees: nightly APScheduler job + manual `POST /loans/overdue/run`), 1.8 (MARC21 import: pymarc → bib records + instances, Dublin Core, `POST /catalog/import/marc`), 1.9 (web frontend: Vue 3 + Vite + Tailwind + vue-i18n, en/hu/fr/de), and 1.10 (audit log: best-effort `record_audit` on key operations + `GET /audit` under `USER_MANAGE`; audit tests; `scripts/deploy_check.sh` clean-Compose verification) are complete. **Phase 1 is closed.** Next: **2.1 — Full-text search (FTS, Hungarian/unaccent, GIN)**.
 
 ## Running the project
 
@@ -24,6 +24,8 @@ Frontend dev (outside Docker): `cd frontend && npm install && npm run dev` (Vite
 
 The schema at `db/schema.sql` runs automatically on first DB startup via Docker entrypoint.
 
+Deployment check (1.10): `scripts/deploy_check.sh` (add `--down` to tear down at the end) builds the images, runs the test suite inside the API image, then brings the stack up from an empty DB volume and verifies `/health` + `/health/db` (`seeded_roles: 3`).
+
 ## Directory layout (target structure)
 
 ```
@@ -34,18 +36,22 @@ api/                 # FastAPI application
   deps.py            # get_current_user (401) + require_permission(code) (403)
   fees.py            # overdue-fee logic: compute_overdue_fee + apply_overdue_fees (1.7)
   marc.py            # MARC21 → bib/instances mapping + Dublin Core (pymarc, 1.8)
+  audit.py           # audit log: best-effort record_audit + action constants (1.10)
   routers/auth.py    # POST /auth/login, GET /auth/me, GET /auth/protected (demo)
   routers/readers.py       # reader CRUD + minor/guardian validation (1.4)
   routers/catalog.py       # bibliographic records + book instances CRUD (1.5)
   routers/marc_import.py   # POST /catalog/import/marc — .mrc upload → catalog (1.8)
   routers/loans.py         # borrow / return / renew (1.6) + POST /overdue/run (1.7)
   routers/reservations.py  # title-level reservations queue (1.6)
+  routers/audit.py         # GET /audit — query the audit log (USER_MANAGE, 1.10)
   conftest.py        # FakePool + dependency-override fixtures (tests run without DB)
-  tests/             # pytest: security, login/RBAC, readers, catalog, loans, reservations, fees, marc
+  tests/             # pytest: security, login/RBAC, readers, catalog, loans, reservations, fees, marc, audit
   Dockerfile, requirements.txt
 db/
   schema.sql         # PostgreSQL schema + seed (auto-loaded on first DB startup)
   sample/sample.mrc  # sample MARC21 file for import testing (1.8)
+scripts/
+  deploy_check.sh    # deployment check: clean Compose startup + tests (1.10)
 frontend/            # Vue 3 + Vite + TypeScript + Tailwind SPA (1.9)
   i18n/locales/      # en/hu/fr/de translations (source of truth; check_keys.py enforces parity)
   src/
@@ -78,7 +84,7 @@ Key design decisions baked into the schema:
 - **MARC21 import (1.8)**: `marc.py` maps a pymarc record → bib fields + Dublin Core, preserving the original in `marc_source`. Physical copies come from the local **949** item field (barcode in `$i`, branch code in `$b` — constants in `marc.py`). Import is atomic per record (single CTE inserts the bib record + all its instances); a bad record (no title, duplicate barcode) is skipped and reported, not fatal.
 - **Reservations** are title-level (queue against `bibliographic_record_id`), not instance-level.
 - **RBAC**: `roles` → `role_permissions` → `permissions`. Permissions are string codes (`CATALOG_READ`, `CATALOG_WRITE`, `READER_READ`, `READER_WRITE`, `LOAN_MANAGE`, `USER_MANAGE`). Three seeded roles: `admin` (all), `librarian` (catalog + readers + loans), `reader` (read-only self-service).
-- **audit_log** uses `BIGINT GENERATED ALWAYS AS IDENTITY` (not UUID) for append-only high-volume logging.
+- **audit_log** uses `BIGINT GENERATED ALWAYS AS IDENTITY` (not UUID) for append-only high-volume logging. Writes go through `audit.record_audit` (1.10), which is **best-effort**: an audit-insert failure is logged, not raised, so it never breaks the underlying operation. Endpoints that audit take the user via `user: dict = Depends(require_permission(...))` (declared **before** `pool` so auth resolves first — keeping the 401/403-without-DB test contract).
 
 ### Planned phases
 

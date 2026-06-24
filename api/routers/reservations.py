@@ -13,6 +13,12 @@ import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel
 
+from audit import (
+    ENTITY_RESERVATION,
+    RESERVATION_CANCEL,
+    RESERVATION_CREATE,
+    record_audit,
+)
 from db import get_pool
 from deps import require_permission
 
@@ -55,10 +61,10 @@ def _to_response(row) -> ReservationResponse:
     "",
     response_model=ReservationResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("LOAN_MANAGE"))],
 )
 async def create_reservation(
     data: ReservationCreate,
+    user: dict = Depends(require_permission("LOAN_MANAGE")),
     pool: asyncpg.Pool = Depends(get_pool),
 ):
     """Előjegyzés a sor végére; ismétléskor 409."""
@@ -120,6 +126,18 @@ async def create_reservation(
         data.reader_id,
         queue_position,
     )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=RESERVATION_CREATE,
+        entity_type=ENTITY_RESERVATION,
+        entity_id=row["id"],
+        details={
+            "bibliographic_record_id": str(data.bibliographic_record_id),
+            "reader_id": str(data.reader_id),
+            "queue_position": queue_position,
+        },
+    )
     return _to_response(row)
 
 
@@ -147,10 +165,10 @@ async def list_reservations_for_record(
 @router.post(
     "/{reservation_id}/cancel",
     response_model=ReservationResponse,
-    dependencies=[Depends(require_permission("LOAN_MANAGE"))],
 )
 async def cancel_reservation(
     reservation_id: UUID,
+    user: dict = Depends(require_permission("LOAN_MANAGE")),
     pool: asyncpg.Pool = Depends(get_pool),
 ):
     """Előjegyzés lemondása (``cancelled``)."""
@@ -173,5 +191,12 @@ async def cancel_reservation(
         RETURNING {_RES_COLUMNS}
         """,
         reservation_id,
+    )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=RESERVATION_CANCEL,
+        entity_type=ENTITY_RESERVATION,
+        entity_id=reservation_id,
     )
     return _to_response(row)

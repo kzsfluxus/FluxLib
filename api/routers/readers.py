@@ -22,6 +22,13 @@ import asyncpg
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, EmailStr, Field
 
+from audit import (
+    ENTITY_READER,
+    READER_CREATE,
+    READER_DELETE,
+    READER_UPDATE,
+    record_audit,
+)
 from db import get_pool
 from deps import require_permission
 
@@ -174,10 +181,10 @@ async def _validate_guardian(
     "",
     response_model=ReaderResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_permission("READER_WRITE"))],
 )
 async def create_reader(
     data: ReaderCreate,
+    user: dict = Depends(require_permission("READER_WRITE")),
     pool: asyncpg.Pool = Depends(get_pool),
 ):
     """Új olvasó rögzítése. Teljes jogú kiskorúhoz kezes kötelező."""
@@ -205,6 +212,14 @@ async def create_reader(
         data.address,
         data.membership_status,
         data.guardian_id,
+    )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=READER_CREATE,
+        entity_type=ENTITY_READER,
+        entity_id=row["id"],
+        details={"full_name": row["full_name"]},
     )
     return _to_response(row)
 
@@ -255,11 +270,11 @@ async def get_reader(
 @router.patch(
     "/{reader_id}",
     response_model=ReaderResponse,
-    dependencies=[Depends(require_permission("READER_WRITE"))],
 )
 async def update_reader(
     reader_id: UUID,
     data: ReaderUpdate,
+    user: dict = Depends(require_permission("READER_WRITE")),
     pool: asyncpg.Pool = Depends(get_pool),
 ):
     """Olvasó részleges módosítása; a kezes-szabály a frissített állapotra érvényes."""
@@ -301,16 +316,24 @@ async def update_reader(
         """,
         *values,
     )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=READER_UPDATE,
+        entity_type=ENTITY_READER,
+        entity_id=reader_id,
+        details={"changed": sorted(fields)},
+    )
     return _to_response(row)
 
 
 @router.delete(
     "/{reader_id}",
     status_code=status.HTTP_204_NO_CONTENT,
-    dependencies=[Depends(require_permission("READER_WRITE"))],
 )
 async def delete_reader(
     reader_id: UUID,
+    user: dict = Depends(require_permission("READER_WRITE")),
     pool: asyncpg.Pool = Depends(get_pool),
 ):
     """Olvasó „törlése” — auditálhatóság miatt a tagság ``expired`` lesz (soft delete)."""
@@ -326,3 +349,10 @@ async def delete_reader(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="Olvasó nem található."
         )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=READER_DELETE,
+        entity_type=ENTITY_READER,
+        entity_id=reader_id,
+    )

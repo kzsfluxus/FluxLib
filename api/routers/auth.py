@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from pydantic import BaseModel
 
+from audit import AUTH_LOGIN, ENTITY_USER, record_audit
 from db import get_pool
 from deps import get_current_user, require_permission
 from security import create_access_token, verify_password
@@ -52,6 +53,13 @@ async def login(
         )
 
     token = create_access_token(subject=str(row["id"]))
+    await record_audit(
+        pool,
+        actor_user_id=row["id"],
+        action=AUTH_LOGIN,
+        entity_type=ENTITY_USER,
+        entity_id=row["id"],
+    )
     return TokenResponse(access_token=token)
 
 

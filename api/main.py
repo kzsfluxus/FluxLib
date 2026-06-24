@@ -4,6 +4,7 @@
 1.3 — hitelesítés + RBAC (JWT, argon2, ``require_permission``).
 1.4–1.6 — olvasó / katalógus / kölcsönzés modulok.
 1.7 — éjszakai késedelmi-díj háttérfeladat (APScheduler).
+1.10 — audit-napló (lényeges műveletek naplózása + ``GET /audit``).
 """
 
 import os
@@ -15,7 +16,15 @@ from fastapi import FastAPI
 
 from db import create_pool
 from fees import apply_overdue_fees
-from routers import auth, catalog, loans, marc_import, readers, reservations
+from routers import (
+    audit,
+    auth,
+    catalog,
+    loans,
+    marc_import,
+    readers,
+    reservations,
+)
 from security import hash_password
 
 # Az éjszakai díjszámítás órája (helyi idő szerint), env-ből felülírható.
@@ -73,7 +82,7 @@ async def lifespan(app: FastAPI):
     await app.state.pool.close()
 
 
-app = FastAPI(title="Könyvtári Rendszer API", version="0.3.0", lifespan=lifespan)
+app = FastAPI(title="Könyvtári Rendszer API", version="0.4.0", lifespan=lifespan)
 
 app.include_router(auth.router)
 app.include_router(readers.router)
@@ -81,6 +90,7 @@ app.include_router(catalog.router)
 app.include_router(marc_import.router)
 app.include_router(loans.router)
 app.include_router(reservations.router)
+app.include_router(audit.router)
 
 
 @app.get("/health")

@@ -179,7 +179,7 @@ Természetes nyelvű, szemantikus keresőfelület a különgyűjteményekhez.
 
 ## Indulás
 
-Az **1.1**–**1.9** részfeladat elkészült: futtatható projekt-csontváz,
+Az **1.1**–**1.10** részfeladat elkészült (az **1. fázis lezárult**): futtatható projekt-csontváz,
 teljes adatbázis-séma, hitelesítés + RBAC (JWT, argon2, `require_permission`),
 olvasókezelés (CRUD + kiskorú/kezes logika), katalógus (bibliográfiai rekord +
 példányok CRUD), kölcsönzési modul (kölcsönzés/visszavétel/hosszabbítás +
@@ -188,8 +188,11 @@ előjegyzés), késedelmi díj (éjszakai APScheduler-feladat + manuális
 a sémára, Dublin Core, az eredeti rekord megőrzése, `POST /catalog/import/marc`),
 valamint a minimális webes frontend (Vue 3 + Vite + Tailwind + vue-i18n;
 katalógus, olvasói profil, kölcsönzési felület; en/hu/fr/de, beégetett szöveg
-nélkül, localStorage-ban megőrzött nyelvválasztással). A következő lépés a
-**1.10 — Audit-napló + alap tesztek + telepítés-ellenőrzés**.
+nélkül, localStorage-ban megőrzött nyelvválasztással), valamint az audit-napló
+(lényeges műveletek best-effort naplózása az `audit_log`-ba + `GET /audit` a
+`USER_MANAGE` joghoz kötve, automata tesztekkel és a `scripts/deploy_check.sh`
+tiszta Compose-indulás-ellenőrzéssel). A következő lépés a **2. fázis — Keresés**
+(**2.1 — Teljes szöveges keresés**).
 
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve
