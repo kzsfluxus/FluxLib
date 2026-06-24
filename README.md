@@ -48,11 +48,11 @@ A tesztek élő adatbázis nélkül futnak (a poolt FakePool, a hitelesítést
 - [x] 1.1 Projekt-alap (Compose, FastAPI, health végpontok)
 - [x] 1.2 Adatbázis-séma (ILS alaptáblák, indexek, RBAC seed)
 - [x] 1.3 Hitelesítés + RBAC (JWT, argon2, `require_permission`)
-- [ ] 1.4 Olvasókezelés  ← következő
-- [ ] 1.5 Katalógus
-- [ ] 1.6 Kölcsönzés
-- [ ] 1.7 Késedelmi díj
-- [ ] 1.8 MARC21 import
+- [x] 1.4 Olvasókezelés (CRUD, kiskorú/kezes logika)
+- [x] 1.5 Katalógus (bibliográfiai rekord + példányok CRUD)
+- [x] 1.6 Kölcsönzés (kölcsönzés/visszavétel/hosszabbítás + előjegyzés)
+- [x] 1.7 Késedelmi díj (éjszakai háttérfeladat + `POST /loans/overdue/run`)
+- [ ] 1.8 MARC21 import  ← következő
 - [ ] 1.9 Webes frontend
 - [ ] 1.10 Audit + tesztek
 
