@@ -1,0 +1,501 @@
+"""Katalógus (1.5) — bibliográfiai rekordok és könyvpéldányok CRUD-ja.
+
+Két szint:
+
+- **Bibliográfiai rekord** (``bibliographic_records``): cím szintű leírás
+  (cím, szerző, ISBN, Dublin Core JSONB, eredeti MARC).
+- **Könyvpéldány** (``book_instances``): fizikai darab, önálló ``barcode``,
+  ``status`` (``available`` / ``on_loan`` / ``reserved`` / ``withdrawn`` /
+  ``lost``), állapot és telephely (``branch_id``).
+
+Egy címhez több példány tartozhat, mindegyik saját állapottal és vonalkóddal.
+
+Jogosultságok: ``CATALOG_READ`` az olvasáshoz, ``CATALOG_WRITE`` a módosításhoz.
+"""
+
+import json
+from datetime import date
+from uuid import UUID
+
+import asyncpg
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+
+from db import get_pool
+from deps import require_permission
+
+router = APIRouter(prefix="/catalog", tags=["catalog"])
+
+INSTANCE_STATUS = "^(available|on_loan|reserved|withdrawn|lost)$"
+INSTANCE_CONDITION = "^(new|good|worn|damaged)$"
+
+_REC_COLUMNS = (
+    "id, title, author, publisher, publication_year, isbn, language, "
+    "description, dublin_core, marc_source, created_at, updated_at"
+)
+_INST_COLUMNS = (
+    "id, bibliographic_record_id, barcode, branch_id, status, condition, acquired_at"
+)
+
+
+# --- Pydantic sémák: bibliográfiai rekord -------------------------------
+
+class BibRecordCreate(BaseModel):
+    title: str = Field(min_length=1)
+    author: str | None = None
+    publisher: str | None = None
+    publication_year: int | None = Field(default=None, ge=0, le=2100)
+    isbn: str | None = Field(default=None, max_length=20)
+    language: str | None = Field(default=None, max_length=10)
+    description: str | None = None
+    dublin_core: dict | None = None
+    marc_source: str | None = None
+
+
+class BibRecordUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1)
+    author: str | None = None
+    publisher: str | None = None
+    publication_year: int | None = Field(default=None, ge=0, le=2100)
+    isbn: str | None = Field(default=None, max_length=20)
+    language: str | None = Field(default=None, max_length=10)
+    description: str | None = None
+    dublin_core: dict | None = None
+    marc_source: str | None = None
+
+
+class BibRecordResponse(BaseModel):
+    id: str
+    title: str
+    author: str | None
+    publisher: str | None
+    publication_year: int | None
+    isbn: str | None
+    language: str | None
+    description: str | None
+    dublin_core: dict | None
+    marc_source: str | None
+    created_at: str
+    updated_at: str
+
+
+# --- Pydantic sémák: könyvpéldány ---------------------------------------
+
+class BookInstanceCreate(BaseModel):
+    barcode: str = Field(min_length=1, max_length=255)
+    branch_id: UUID | None = None
+    status: str = Field(default="available", pattern=INSTANCE_STATUS)
+    condition: str | None = Field(default=None, pattern=INSTANCE_CONDITION)
+    acquired_at: date | None = None
+
+
+class BookInstanceUpdate(BaseModel):
+    barcode: str | None = Field(default=None, min_length=1, max_length=255)
+    branch_id: UUID | None = None
+    status: str | None = Field(default=None, pattern=INSTANCE_STATUS)
+    condition: str | None = Field(default=None, pattern=INSTANCE_CONDITION)
+    acquired_at: date | None = None
+
+
+class BookInstanceResponse(BaseModel):
+    id: str
+    bibliographic_record_id: str
+    barcode: str
+    branch_id: str | None
+    status: str
+    condition: str | None
+    acquired_at: date | None
+
+
+class BibRecordDetail(BibRecordResponse):
+    """Rekord a hozzá tartozó példányokkal — a cím→több példány nézethez."""
+
+    instances: list[BookInstanceResponse]
+
+
+# --- Sor → válasz segédfüggvények ---------------------------------------
+
+def _loads(value):
+    """JSONB-mező normalizálása: asyncpg szövegként adja vissza, dict-té alakítjuk."""
+    if isinstance(value, str):
+        return json.loads(value)
+    return value
+
+
+def _uuid_or_none(value):
+    return str(value) if value is not None else None
+
+
+def _record_to_response(row) -> BibRecordResponse:
+    return BibRecordResponse(
+        id=str(row["id"]),
+        title=row["title"],
+        author=row["author"],
+        publisher=row["publisher"],
+        publication_year=row["publication_year"],
+        isbn=row["isbn"],
+        language=row["language"],
+        description=row["description"],
+        dublin_core=_loads(row["dublin_core"]),
+        marc_source=row["marc_source"],
+        created_at=str(row["created_at"]),
+        updated_at=str(row["updated_at"]),
+    )
+
+
+def _instance_to_response(row) -> BookInstanceResponse:
+    return BookInstanceResponse(
+        id=str(row["id"]),
+        bibliographic_record_id=str(row["bibliographic_record_id"]),
+        barcode=row["barcode"],
+        branch_id=_uuid_or_none(row["branch_id"]),
+        status=row["status"],
+        condition=row["condition"],
+        acquired_at=row["acquired_at"],
+    )
+
+
+def _build_update(fields: dict, json_cols: set[str]) -> tuple[str, list]:
+    """Dinamikus SET-lista a megadott mezőkből; a JSONB-oszlopok castolva.
+
+    A ``dublin_core`` JSON-string formában megy a ``$n::jsonb`` paraméterbe.
+    Visszatér: a ``"a = $1, b = $2"`` töredék és az érték-lista.
+    """
+    set_parts = []
+    values = []
+    for i, (name, value) in enumerate(fields.items(), start=1):
+        if name in json_cols:
+            set_parts.append(f"{name} = ${i}::jsonb")
+            values.append(json.dumps(value) if value is not None else None)
+        else:
+            set_parts.append(f"{name} = ${i}")
+            values.append(value)
+    return ", ".join(set_parts), values
+
+
+# ========================================================================
+# Bibliográfiai rekordok
+# ========================================================================
+
+@router.post(
+    "/records",
+    response_model=BibRecordResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("CATALOG_WRITE"))],
+)
+async def create_record(
+    data: BibRecordCreate,
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Új bibliográfiai (cím szintű) rekord rögzítése."""
+    row = await pool.fetchrow(
+        f"""
+        INSERT INTO bibliographic_records
+            (title, author, publisher, publication_year, isbn, language,
+             description, dublin_core, marc_source)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)
+        RETURNING {_REC_COLUMNS}
+        """,
+        data.title,
+        data.author,
+        data.publisher,
+        data.publication_year,
+        data.isbn,
+        data.language,
+        data.description,
+        json.dumps(data.dublin_core) if data.dublin_core is not None else None,
+        data.marc_source,
+    )
+    return _record_to_response(row)
+
+
+@router.get(
+    "/records",
+    response_model=list[BibRecordResponse],
+    dependencies=[Depends(require_permission("CATALOG_READ"))],
+)
+async def list_records(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Bibliográfiai rekordok lapozható listája (legutóbb létrehozott elöl)."""
+    rows = await pool.fetch(
+        f"""
+        SELECT {_REC_COLUMNS} FROM bibliographic_records
+        ORDER BY created_at DESC
+        LIMIT $1 OFFSET $2
+        """,
+        limit,
+        offset,
+    )
+    return [_record_to_response(r) for r in rows]
+
+
+@router.get(
+    "/records/{record_id}",
+    response_model=BibRecordDetail,
+    dependencies=[Depends(require_permission("CATALOG_READ"))],
+)
+async def get_record(
+    record_id: UUID,
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Egy rekord a hozzá tartozó összes példánnyal."""
+    row = await pool.fetchrow(
+        f"SELECT {_REC_COLUMNS} FROM bibliographic_records WHERE id = $1", record_id
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Rekord nem található."
+        )
+    instances = await pool.fetch(
+        f"""
+        SELECT {_INST_COLUMNS} FROM book_instances
+        WHERE bibliographic_record_id = $1
+        ORDER BY barcode
+        """,
+        record_id,
+    )
+    base = _record_to_response(row)
+    return BibRecordDetail(
+        **base.model_dump(),
+        instances=[_instance_to_response(i) for i in instances],
+    )
+
+
+@router.patch(
+    "/records/{record_id}",
+    response_model=BibRecordResponse,
+    dependencies=[Depends(require_permission("CATALOG_WRITE"))],
+)
+async def update_record(
+    record_id: UUID,
+    data: BibRecordUpdate,
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Bibliográfiai rekord részleges módosítása."""
+    fields = data.model_dump(exclude_unset=True)
+    if not fields:
+        existing = await pool.fetchrow(
+            f"SELECT {_REC_COLUMNS} FROM bibliographic_records WHERE id = $1",
+            record_id,
+        )
+        if existing is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Rekord nem található."
+            )
+        return _record_to_response(existing)
+
+    set_sql, values = _build_update(fields, json_cols={"dublin_core"})
+    values.append(record_id)
+    row = await pool.fetchrow(
+        f"""
+        UPDATE bibliographic_records
+        SET {set_sql}, updated_at = now()
+        WHERE id = ${len(values)}
+        RETURNING {_REC_COLUMNS}
+        """,
+        *values,
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Rekord nem található."
+        )
+    return _record_to_response(row)
+
+
+@router.delete(
+    "/records/{record_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_permission("CATALOG_WRITE"))],
+)
+async def delete_record(
+    record_id: UUID,
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Rekord törlése — csak ha nincs hozzá példány (különben 409)."""
+    instance_count = await pool.fetchval(
+        "SELECT count(*) FROM book_instances WHERE bibliographic_record_id = $1",
+        record_id,
+    )
+    if instance_count:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A rekord nem törölhető, amíg tartozik hozzá példány.",
+        )
+    row = await pool.fetchrow(
+        "DELETE FROM bibliographic_records WHERE id = $1 RETURNING id", record_id
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Rekord nem található."
+        )
+
+
+# ========================================================================
+# Könyvpéldányok
+# ========================================================================
+
+@router.post(
+    "/records/{record_id}/instances",
+    response_model=BookInstanceResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_permission("CATALOG_WRITE"))],
+)
+async def create_instance(
+    record_id: UUID,
+    data: BookInstanceCreate,
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Új fizikai példány felvétele egy címhez (egyedi vonalkóddal)."""
+    record = await pool.fetchrow(
+        "SELECT id FROM bibliographic_records WHERE id = $1", record_id
+    )
+    if record is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Rekord nem található."
+        )
+    try:
+        row = await pool.fetchrow(
+            f"""
+            INSERT INTO book_instances
+                (bibliographic_record_id, barcode, branch_id, status,
+                 condition, acquired_at)
+            VALUES ($1, $2, $3, $4, $5, $6)
+            RETURNING {_INST_COLUMNS}
+            """,
+            record_id,
+            data.barcode,
+            data.branch_id,
+            data.status,
+            data.condition,
+            data.acquired_at,
+        )
+    except asyncpg.UniqueViolationError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ez a vonalkód már létezik.",
+        )
+    except asyncpg.ForeignKeyViolationError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A megadott telephely (branch_id) nem létezik.",
+        )
+    return _instance_to_response(row)
+
+
+@router.get(
+    "/records/{record_id}/instances",
+    response_model=list[BookInstanceResponse],
+    dependencies=[Depends(require_permission("CATALOG_READ"))],
+)
+async def list_instances(
+    record_id: UUID,
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Egy címhez tartozó példányok listája."""
+    rows = await pool.fetch(
+        f"""
+        SELECT {_INST_COLUMNS} FROM book_instances
+        WHERE bibliographic_record_id = $1
+        ORDER BY barcode
+        """,
+        record_id,
+    )
+    return [_instance_to_response(r) for r in rows]
+
+
+@router.get(
+    "/instances/{instance_id}",
+    response_model=BookInstanceResponse,
+    dependencies=[Depends(require_permission("CATALOG_READ"))],
+)
+async def get_instance(
+    instance_id: UUID,
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Egy példány lekérdezése azonosító alapján."""
+    row = await pool.fetchrow(
+        f"SELECT {_INST_COLUMNS} FROM book_instances WHERE id = $1", instance_id
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Példány nem található."
+        )
+    return _instance_to_response(row)
+
+
+@router.patch(
+    "/instances/{instance_id}",
+    response_model=BookInstanceResponse,
+    dependencies=[Depends(require_permission("CATALOG_WRITE"))],
+)
+async def update_instance(
+    instance_id: UUID,
+    data: BookInstanceUpdate,
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Példány módosítása (állapot, telephely, vonalkód, beszerzés)."""
+    fields = data.model_dump(exclude_unset=True)
+    if not fields:
+        existing = await pool.fetchrow(
+            f"SELECT {_INST_COLUMNS} FROM book_instances WHERE id = $1", instance_id
+        )
+        if existing is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND, detail="Példány nem található."
+            )
+        return _instance_to_response(existing)
+
+    set_sql, values = _build_update(fields, json_cols=set())
+    values.append(instance_id)
+    try:
+        row = await pool.fetchrow(
+            f"""
+            UPDATE book_instances SET {set_sql}
+            WHERE id = ${len(values)}
+            RETURNING {_INST_COLUMNS}
+            """,
+            *values,
+        )
+    except asyncpg.UniqueViolationError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ez a vonalkód már létezik.",
+        )
+    except asyncpg.ForeignKeyViolationError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="A megadott telephely (branch_id) nem létezik.",
+        )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Példány nem található."
+        )
+    return _instance_to_response(row)
+
+
+@router.delete(
+    "/instances/{instance_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_permission("CATALOG_WRITE"))],
+)
+async def delete_instance(
+    instance_id: UUID,
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Példány törlése — ha kölcsönzés hivatkozik rá, 409."""
+    try:
+        row = await pool.fetchrow(
+            "DELETE FROM book_instances WHERE id = $1 RETURNING id", instance_id
+        )
+    except asyncpg.ForeignKeyViolationError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A példány nem törölhető, mert kölcsönzés hivatkozik rá.",
+        )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="Példány nem található."
+        )

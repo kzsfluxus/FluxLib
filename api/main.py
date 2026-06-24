@@ -12,7 +12,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from db import create_pool
-from routers import auth
+from routers import auth, catalog, loans, readers, reservations
 from security import hash_password
 
 
@@ -54,6 +54,10 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Könyvtári Rendszer API", version="0.3.0", lifespan=lifespan)
 
 app.include_router(auth.router)
+app.include_router(readers.router)
+app.include_router(catalog.router)
+app.include_router(loans.router)
+app.include_router(reservations.router)
 
 
 @app.get("/health")

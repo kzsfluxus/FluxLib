@@ -5,6 +5,22 @@
 
 ---
 
+## Átfogó elvek (minden fázisra érvényes)
+
+**Többnyelvű felület (i18n).**
+A felhasználói felület többnyelvű. **Alapértelmezett nyelv: angol (`en`)**, emellett
+kötelező a **magyar (`hu`)**, **francia (`fr`)** és **német (`de`)** változat. A felület
+szövegei nem lehetnek beégetve: nyelvi erőforrásfájlokból (kulcs → fordítás) jönnek,
+a hiányzó kulcs az alapértelmezett nyelvre esik vissza.
+**Kiemelten fontos:** a fordítások mindig **könyvtártudományi szempontból helyesek**
+legyenek — a szakkifejezések (pl. *kölcsönzés*, *előjegyzés*, *példány*, *bibliográfiai
+rekord*, *katalógus*, *késedelmi díj*) az adott nyelv könyvtári/katalogizálási
+terminológiáját kövessék, ne szó szerinti, hétköznapi fordítást.
+Az i18n erőforrás-struktúra előkészítése a `frontend/i18n/locales/` alatt történik
+(`en`, `hu`, `fr`, `de`), és az 1.9 frontend erre épül.
+
+---
+
 ## 1. fázis — Mag (működő ILS)
 
 **1.1 — Projekt-alap**
@@ -49,8 +65,13 @@ Kölcsönzés / visszavétel / hosszabbítás / előjegyzés. Kölcsönzéskor k
 
 **1.9 — Minimális webes frontend**
 Katalógus-lista és -keresés, olvasói profil, kölcsönzési felület. Reszponzív, mobilt is lefedi.
+**Többnyelvű (i18n):** alapnyelv angol (`en`), továbbá magyar (`hu`), francia (`fr`) és
+német (`de`); a szövegek nyelvi erőforrásfájlokból jönnek (lásd *Átfogó elvek*).
+A fordítások könyvtártudományi szempontból helyesek (szakterminológia, nem szó szerinti
+fordítás); nyelvváltó a felületen, a választott nyelv megmarad (pl. localStorage).
 `függ:` 1.4, 1.5, 1.6
-`kész, ha:` egy könyvtáros a böngészőből végig tud vinni egy kölcsönzést.
+`kész, ha:` egy könyvtáros a böngészőből végig tud vinni egy kölcsönzést, és a felület
+mind a négy nyelven szakszerűen, beégetett szöveg nélkül megjelenik (alapértelmezés: angol).
 
 **1.10 — Audit-napló + alap tesztek + telepítés-ellenőrzés**
 Lényeges műveletek naplózása (`audit_log`), kulcsfolyamatok automata tesztje, Compose-alapú tiszta indulás ellenőrzése.
@@ -158,5 +179,12 @@ Természetes nyelvű, szemantikus keresőfelület a különgyűjteményekhez.
 
 ## Indulás
 
-Az **1.1** és **1.2** részfeladat elkészült (lásd a `konyvtari-rendszer/` mappát):
-futtatható projekt-csontváz + teljes adatbázis-séma. A következő lépés a **1.3 — Hitelesítés + RBAC**.
+Az **1.1**–**1.6** részfeladat elkészült: futtatható projekt-csontváz,
+teljes adatbázis-séma, hitelesítés + RBAC (JWT, argon2, `require_permission`),
+olvasókezelés (CRUD + kiskorú/kezes logika), katalógus (bibliográfiai rekord +
+példányok CRUD), valamint kölcsönzési modul (kölcsönzés/visszavétel/hosszabbítás +
+előjegyzés). A következő lépés a **1.7 — Késedelmi díj** (éjszakai háttérfeladat).
+
+A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
+**1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve
+a `frontend/i18n/locales/` alatt.

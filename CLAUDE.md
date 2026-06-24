@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **FluxLib** (Könyvtári Rendszer) is a realistic, maintainable ILS (Integrated Library System) built with Python/FastAPI, PostgreSQL + pgvector, and a web frontend. Development is AI-phase-structured per `Konyvtari_rendszer_feladatlista.md`.
 
-Current state: Phase 1.1 (skeleton) and 1.2 (DB schema) are complete. Next: **1.3 — Authentication + RBAC**.
+Current state: Phase 1.1 (skeleton), 1.2 (DB schema), 1.3 (auth + RBAC: JWT, argon2, `require_permission`), 1.4 (reader CRUD + minor/guardian logic), 1.5 (catalog: bibliographic records + book instances CRUD), and 1.6 (loans: borrow/return/renew + reservations) are complete. Next: **1.7 — Overdue fees (nightly background task)**.
 
 ## Running the project
 
@@ -24,13 +24,26 @@ The schema at `db/schema.sql` runs automatically on first DB startup via Docker 
 ## Directory layout (target structure)
 
 ```
-api/          # FastAPI application (main.py currently at root)
+api/                 # FastAPI application
+  main.py            # app, lifespan (pool + admin bootstrap), health endpoints
+  db.py              # asyncpg pool: create_pool() + get_pool() dependency
+  security.py        # argon2 hashing + JWT encode/decode (no FastAPI/DB deps)
+  deps.py            # get_current_user (401) + require_permission(code) (403)
+  routers/auth.py    # POST /auth/login, GET /auth/me, GET /auth/protected (demo)
+  routers/readers.py       # reader CRUD + minor/guardian validation (1.4)
+  routers/catalog.py       # bibliographic records + book instances CRUD (1.5)
+  routers/loans.py         # borrow / return / renew (1.6)
+  routers/reservations.py  # title-level reservations queue (1.6)
+  conftest.py        # FakePool + dependency-override fixtures (tests run without DB)
+  tests/             # pytest: security, login/RBAC, readers, catalog, loans, reservations
+  Dockerfile, requirements.txt
 db/
-  schema.sql  # PostgreSQL schema + seed (currently at root)
+  schema.sql         # PostgreSQL schema + seed (auto-loaded on first DB startup)
+frontend/
+  i18n/locales/      # en/hu/fr/de translation scaffolding (UI itself is Phase 1.9)
 docker-compose.yml
+.env.example         # DB_PASSWORD, JWT_SECRET, BOOTSTRAP_ADMIN_*
 ```
-
-> Note: The docker-compose.yml expects `./api/` (for the API build context) and `./db/schema.sql` (mounted into PostgreSQL initdb). These directories need to be created as the project grows from its current flat root layout.
 
 ## Architecture
 

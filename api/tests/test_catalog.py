@@ -1,0 +1,297 @@
+"""Katalógus (1.5) tesztjei — DB nélkül.
+
+A végpontok a ``FakePool`` + ``get_current_user`` override párossal futnak; a
+handler a query szövege alapján dönt, mit ad vissza. A vonalkód-ütközés és a
+hibás telephely DB-hibáit a handler ``asyncpg`` kivétel dobásával szimulálja.
+"""
+
+import asyncpg
+
+from deps import get_current_user
+
+REC_ID = "33333333-3333-3333-3333-333333333333"
+INST_ID = "44444444-4444-4444-4444-444444444444"
+BRANCH_ID = "55555555-5555-5555-5555-555555555555"
+
+
+def _override_user(app, permissions):
+    app.dependency_overrides[get_current_user] = lambda: {
+        "id": "u1", "username": "teszt", "role": "x", "permissions": set(permissions),
+    }
+
+
+def _rec_row(**over):
+    row = {
+        "id": REC_ID,
+        "title": "A Pál utcai fiúk",
+        "author": "Molnár Ferenc",
+        "publisher": "Móra",
+        "publication_year": 1907,
+        "isbn": "9789631181234",
+        "language": "hu",
+        "description": None,
+        "dublin_core": None,
+        "marc_source": None,
+        "created_at": "2026-06-24T10:00:00+00:00",
+        "updated_at": "2026-06-24T10:00:00+00:00",
+    }
+    row.update(over)
+    return row
+
+
+def _inst_row(**over):
+    row = {
+        "id": INST_ID,
+        "bibliographic_record_id": REC_ID,
+        "barcode": "BC-001",
+        "branch_id": None,
+        "status": "available",
+        "condition": "good",
+        "acquired_at": None,
+    }
+    row.update(over)
+    return row
+
+
+# --- Jogosultságok -------------------------------------------------------
+
+def test_create_record_unauthenticated_401(client):
+    resp = client.post("/catalog/records", json={"title": "X"})
+    assert resp.status_code == 401
+
+
+def test_create_record_forbidden_without_write(app, client):
+    _override_user(app, {"CATALOG_READ"})
+    resp = client.post("/catalog/records", json={"title": "X"})
+    assert resp.status_code == 403
+
+
+# --- Bibliográfiai rekord CRUD ------------------------------------------
+
+def test_create_record_with_dublin_core(app, client, use_pool):
+    _override_user(app, {"CATALOG_WRITE"})
+    dc = {"creator": "Molnár Ferenc", "language": "hu"}
+    use_pool(lambda q, a: _rec_row(dublin_core=dc))
+    resp = client.post(
+        "/catalog/records",
+        json={"title": "A Pál utcai fiúk", "dublin_core": dc},
+    )
+    assert resp.status_code == 201
+    assert resp.json()["dublin_core"] == dc
+
+
+def test_get_record_with_instances(app, client, use_pool):
+    _override_user(app, {"CATALOG_READ"})
+
+    def handler(query, args):
+        if "FROM book_instances" in query:
+            return [_inst_row(), _inst_row(id="x", barcode="BC-002")]
+        return _rec_row()
+
+    use_pool(handler)
+    resp = client.get(f"/catalog/records/{REC_ID}")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["id"] == REC_ID
+    assert len(body["instances"]) == 2
+
+
+def test_get_record_not_found_404(app, client, use_pool):
+    _override_user(app, {"CATALOG_READ"})
+    use_pool(lambda q, a: None)
+    resp = client.get(f"/catalog/records/{REC_ID}")
+    assert resp.status_code == 404
+
+
+def test_list_records(app, client, use_pool):
+    _override_user(app, {"CATALOG_READ"})
+    use_pool(lambda q, a: [_rec_row(), _rec_row(id="x")])
+    resp = client.get("/catalog/records")
+    assert resp.status_code == 200
+    assert len(resp.json()) == 2
+
+
+def test_update_record(app, client, use_pool):
+    _override_user(app, {"CATALOG_WRITE"})
+    use_pool(lambda q, a: _rec_row(publisher="Új Kiadó"))
+    resp = client.patch(
+        f"/catalog/records/{REC_ID}", json={"publisher": "Új Kiadó"}
+    )
+    assert resp.status_code == 200
+    assert resp.json()["publisher"] == "Új Kiadó"
+
+
+def test_delete_record_with_instances_409(app, client, use_pool):
+    _override_user(app, {"CATALOG_WRITE"})
+
+    def handler(query, args):
+        if "count(*)" in query:
+            return 2  # van példány → nem törölhető
+        return None
+
+    use_pool(handler)
+    resp = client.delete(f"/catalog/records/{REC_ID}")
+    assert resp.status_code == 409
+
+
+def test_delete_record_succeeds_204(app, client, use_pool):
+    _override_user(app, {"CATALOG_WRITE"})
+
+    def handler(query, args):
+        if "count(*)" in query:
+            return 0
+        if "DELETE FROM bibliographic_records" in query:
+            return {"id": REC_ID}
+        return None
+
+    use_pool(handler)
+    resp = client.delete(f"/catalog/records/{REC_ID}")
+    assert resp.status_code == 204
+
+
+def test_delete_record_not_found_404(app, client, use_pool):
+    _override_user(app, {"CATALOG_WRITE"})
+
+    def handler(query, args):
+        if "count(*)" in query:
+            return 0
+        return None  # DELETE RETURNING → nincs ilyen
+
+    use_pool(handler)
+    resp = client.delete(f"/catalog/records/{REC_ID}")
+    assert resp.status_code == 404
+
+
+# --- Könyvpéldányok ------------------------------------------------------
+
+def test_create_instance_succeeds(app, client, use_pool):
+    _override_user(app, {"CATALOG_WRITE"})
+
+    def handler(query, args):
+        if "SELECT id FROM bibliographic_records" in query:
+            return {"id": REC_ID}
+        if "INSERT INTO book_instances" in query:
+            return _inst_row(barcode="BC-001")
+        return None
+
+    use_pool(handler)
+    resp = client.post(
+        f"/catalog/records/{REC_ID}/instances",
+        json={"barcode": "BC-001", "status": "available", "condition": "good"},
+    )
+    assert resp.status_code == 201
+    body = resp.json()
+    assert body["barcode"] == "BC-001"
+    assert body["status"] == "available"
+
+
+def test_create_instance_unknown_record_404(app, client, use_pool):
+    _override_user(app, {"CATALOG_WRITE"})
+    use_pool(lambda q, a: None)  # nincs ilyen rekord
+    resp = client.post(
+        f"/catalog/records/{REC_ID}/instances", json={"barcode": "BC-001"}
+    )
+    assert resp.status_code == 404
+
+
+def test_create_instance_duplicate_barcode_409(app, client, use_pool):
+    _override_user(app, {"CATALOG_WRITE"})
+
+    def handler(query, args):
+        if "SELECT id FROM bibliographic_records" in query:
+            return {"id": REC_ID}
+        if "INSERT INTO book_instances" in query:
+            raise asyncpg.UniqueViolationError("duplicate barcode")
+        return None
+
+    use_pool(handler)
+    resp = client.post(
+        f"/catalog/records/{REC_ID}/instances", json={"barcode": "BC-001"}
+    )
+    assert resp.status_code == 409
+
+
+def test_create_instance_bad_branch_422(app, client, use_pool):
+    _override_user(app, {"CATALOG_WRITE"})
+
+    def handler(query, args):
+        if "SELECT id FROM bibliographic_records" in query:
+            return {"id": REC_ID}
+        if "INSERT INTO book_instances" in query:
+            raise asyncpg.ForeignKeyViolationError("bad branch")
+        return None
+
+    use_pool(handler)
+    resp = client.post(
+        f"/catalog/records/{REC_ID}/instances",
+        json={"barcode": "BC-001", "branch_id": BRANCH_ID},
+    )
+    assert resp.status_code == 422
+
+
+def test_create_instance_invalid_status_422(app, client, use_pool):
+    _override_user(app, {"CATALOG_WRITE"})
+    use_pool(lambda q, a: {"id": REC_ID})
+    resp = client.post(
+        f"/catalog/records/{REC_ID}/instances",
+        json={"barcode": "BC-001", "status": "nem_letezo"},
+    )
+    assert resp.status_code == 422  # Pydantic pattern elveti
+
+
+def test_list_instances(app, client, use_pool):
+    _override_user(app, {"CATALOG_READ"})
+    use_pool(lambda q, a: [_inst_row(), _inst_row(id="x", barcode="BC-002")])
+    resp = client.get(f"/catalog/records/{REC_ID}/instances")
+    assert resp.status_code == 200
+    assert len(resp.json()) == 2
+
+
+def test_get_instance_found(app, client, use_pool):
+    _override_user(app, {"CATALOG_READ"})
+    use_pool(lambda q, a: _inst_row())
+    resp = client.get(f"/catalog/instances/{INST_ID}")
+    assert resp.status_code == 200
+    assert resp.json()["id"] == INST_ID
+
+
+def test_get_instance_not_found_404(app, client, use_pool):
+    _override_user(app, {"CATALOG_READ"})
+    use_pool(lambda q, a: None)
+    resp = client.get(f"/catalog/instances/{INST_ID}")
+    assert resp.status_code == 404
+
+
+def test_update_instance_status(app, client, use_pool):
+    _override_user(app, {"CATALOG_WRITE"})
+    use_pool(lambda q, a: _inst_row(status="lost"))
+    resp = client.patch(
+        f"/catalog/instances/{INST_ID}", json={"status": "lost"}
+    )
+    assert resp.status_code == 200
+    assert resp.json()["status"] == "lost"
+
+
+def test_update_instance_not_found_404(app, client, use_pool):
+    _override_user(app, {"CATALOG_WRITE"})
+    use_pool(lambda q, a: None)
+    resp = client.patch(f"/catalog/instances/{INST_ID}", json={"status": "lost"})
+    assert resp.status_code == 404
+
+
+def test_delete_instance_204(app, client, use_pool):
+    _override_user(app, {"CATALOG_WRITE"})
+    use_pool(lambda q, a: {"id": INST_ID})
+    resp = client.delete(f"/catalog/instances/{INST_ID}")
+    assert resp.status_code == 204
+
+
+def test_delete_instance_referenced_by_loan_409(app, client, use_pool):
+    _override_user(app, {"CATALOG_WRITE"})
+
+    def handler(query, args):
+        raise asyncpg.ForeignKeyViolationError("loan references instance")
+
+    use_pool(handler)
+    resp = client.delete(f"/catalog/instances/{INST_ID}")
+    assert resp.status_code == 409
