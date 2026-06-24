@@ -21,6 +21,10 @@ services:
     build: ./api
     environment:
       DATABASE_URL: postgresql://library:${DB_PASSWORD:-library_dev}@db:5432/library
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-60}
+      BOOTSTRAP_ADMIN_USER: ${BOOTSTRAP_ADMIN_USER:-admin}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-}
     ports:
       - "8000:8000"
     depends_on:

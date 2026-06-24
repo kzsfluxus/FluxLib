@@ -1,0 +1,15 @@
+# Környezet
+.env
+.venv/
+venv/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+
+# Szerkesztő / OS
+.vscode/
+.idea/
+.DS_Store

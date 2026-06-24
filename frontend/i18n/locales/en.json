@@ -1,0 +1,105 @@
+{
+  "app": {
+    "title": "Library System"
+  },
+  "nav": {
+    "catalog": "Catalog",
+    "patrons": "Patrons",
+    "loans": "Loans",
+    "holds": "Holds",
+    "account": "My account",
+    "login": "Sign in",
+    "logout": "Sign out",
+    "language": "Language"
+  },
+  "common": {
+    "search": "Search",
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "delete": "Delete",
+    "create": "Create",
+    "back": "Back",
+    "actions": "Actions",
+    "status": "Status",
+    "loading": "Loading…"
+  },
+  "auth": {
+    "username": "Username",
+    "password": "Password",
+    "signIn": "Sign in",
+    "signOut": "Sign out",
+    "signedInAs": "Signed in as {name}",
+    "invalidCredentials": "Invalid username or password",
+    "accessDenied": "You do not have permission to perform this action"
+  },
+  "catalog": {
+    "heading": "Catalog",
+    "record": "Bibliographic record",
+    "records": "Bibliographic records",
+    "copy": "Copy",
+    "copies": "Copies",
+    "callNumber": "Call number",
+    "barcode": "Barcode",
+    "isbn": "ISBN",
+    "author": "Author",
+    "title": "Title",
+    "publisher": "Publisher",
+    "publicationYear": "Year of publication",
+    "language": "Language",
+    "description": "Description",
+    "availability": "Availability"
+  },
+  "copyStatus": {
+    "available": "Available",
+    "on_loan": "On loan",
+    "reserved": "On hold",
+    "withdrawn": "Withdrawn",
+    "lost": "Lost"
+  },
+  "patron": {
+    "heading": "Patrons",
+    "patron": "Patron",
+    "fullName": "Full name",
+    "birthDate": "Date of birth",
+    "email": "Email",
+    "phone": "Phone",
+    "address": "Address",
+    "membershipStatus": "Membership status",
+    "guardian": "Guardian",
+    "minorNotice": "Minor — guardian required",
+    "registeredAt": "Registered"
+  },
+  "membershipStatus": {
+    "active": "Active",
+    "suspended": "Suspended",
+    "expired": "Expired"
+  },
+  "loan": {
+    "heading": "Circulation",
+    "checkOut": "Check out",
+    "checkIn": "Check in",
+    "renew": "Renew",
+    "loanDate": "Loan date",
+    "dueDate": "Due date",
+    "returnDate": "Return date",
+    "renewals": "Renewals",
+    "overdueFine": "Overdue fine",
+    "overdue": "Overdue",
+    "returned": "Returned"
+  },
+  "hold": {
+    "heading": "Holds",
+    "placeHold": "Place hold",
+    "cancelHold": "Cancel hold",
+    "queuePosition": "Queue position",
+    "status": "Status"
+  },
+  "holdStatus": {
+    "waiting": "Waiting",
+    "ready": "Ready for pickup",
+    "fulfilled": "Fulfilled",
+    "cancelled": "Cancelled",
+    "expired": "Expired"
+  }
+}

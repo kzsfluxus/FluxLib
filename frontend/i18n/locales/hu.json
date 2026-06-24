@@ -1,0 +1,105 @@
+{
+  "app": {
+    "title": "Könyvtári rendszer"
+  },
+  "nav": {
+    "catalog": "Katalógus",
+    "patrons": "Olvasók",
+    "loans": "Kölcsönzések",
+    "holds": "Előjegyzések",
+    "account": "Saját fiók",
+    "login": "Bejelentkezés",
+    "logout": "Kijelentkezés",
+    "language": "Nyelv"
+  },
+  "common": {
+    "search": "Keresés",
+    "save": "Mentés",
+    "cancel": "Mégse",
+    "edit": "Szerkesztés",
+    "delete": "Törlés",
+    "create": "Létrehozás",
+    "back": "Vissza",
+    "actions": "Műveletek",
+    "status": "Állapot",
+    "loading": "Betöltés…"
+  },
+  "auth": {
+    "username": "Felhasználónév",
+    "password": "Jelszó",
+    "signIn": "Bejelentkezés",
+    "signOut": "Kijelentkezés",
+    "signedInAs": "Bejelentkezve: {name}",
+    "invalidCredentials": "Hibás felhasználónév vagy jelszó",
+    "accessDenied": "Nincs jogosultsága a művelet végrehajtásához"
+  },
+  "catalog": {
+    "heading": "Katalógus",
+    "record": "Bibliográfiai rekord",
+    "records": "Bibliográfiai rekordok",
+    "copy": "Példány",
+    "copies": "Példányok",
+    "callNumber": "Raktári jelzet",
+    "barcode": "Vonalkód",
+    "isbn": "ISBN",
+    "author": "Szerző",
+    "title": "Cím",
+    "publisher": "Kiadó",
+    "publicationYear": "Kiadás éve",
+    "language": "Nyelv",
+    "description": "Leírás",
+    "availability": "Elérhetőség"
+  },
+  "copyStatus": {
+    "available": "Elérhető",
+    "on_loan": "Kölcsönzött",
+    "reserved": "Előjegyzett",
+    "withdrawn": "Selejtezett",
+    "lost": "Elveszett"
+  },
+  "patron": {
+    "heading": "Olvasók",
+    "patron": "Olvasó",
+    "fullName": "Teljes név",
+    "birthDate": "Születési dátum",
+    "email": "E-mail",
+    "phone": "Telefon",
+    "address": "Cím",
+    "membershipStatus": "Tagsági állapot",
+    "guardian": "Kezes",
+    "minorNotice": "Kiskorú — kezes szükséges",
+    "registeredAt": "Regisztráció"
+  },
+  "membershipStatus": {
+    "active": "Aktív",
+    "suspended": "Felfüggesztett",
+    "expired": "Lejárt"
+  },
+  "loan": {
+    "heading": "Kölcsönzés",
+    "checkOut": "Kölcsönzés",
+    "checkIn": "Visszavétel",
+    "renew": "Hosszabbítás",
+    "loanDate": "Kölcsönzés dátuma",
+    "dueDate": "Határidő",
+    "returnDate": "Visszahozás dátuma",
+    "renewals": "Hosszabbítások",
+    "overdueFine": "Késedelmi díj",
+    "overdue": "Lejárt",
+    "returned": "Visszahozva"
+  },
+  "hold": {
+    "heading": "Előjegyzések",
+    "placeHold": "Előjegyzés",
+    "cancelHold": "Előjegyzés visszavonása",
+    "queuePosition": "Sorszám",
+    "status": "Állapot"
+  },
+  "holdStatus": {
+    "waiting": "Várakozik",
+    "ready": "Átvehető",
+    "fulfilled": "Teljesült",
+    "cancelled": "Visszavonva",
+    "expired": "Lejárt"
+  }
+}

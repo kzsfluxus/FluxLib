@@ -1,0 +1,105 @@
+{
+  "app": {
+    "title": "Bibliothekssystem"
+  },
+  "nav": {
+    "catalog": "Katalog",
+    "patrons": "Benutzer",
+    "loans": "Ausleihen",
+    "holds": "Vormerkungen",
+    "account": "Mein Konto",
+    "login": "Anmelden",
+    "logout": "Abmelden",
+    "language": "Sprache"
+  },
+  "common": {
+    "search": "Suchen",
+    "save": "Speichern",
+    "cancel": "Abbrechen",
+    "edit": "Bearbeiten",
+    "delete": "Löschen",
+    "create": "Anlegen",
+    "back": "Zurück",
+    "actions": "Aktionen",
+    "status": "Status",
+    "loading": "Wird geladen…"
+  },
+  "auth": {
+    "username": "Benutzername",
+    "password": "Passwort",
+    "signIn": "Anmelden",
+    "signOut": "Abmelden",
+    "signedInAs": "Angemeldet als {name}",
+    "invalidCredentials": "Benutzername oder Passwort ungültig",
+    "accessDenied": "Sie sind zu dieser Aktion nicht berechtigt"
+  },
+  "catalog": {
+    "heading": "Katalog",
+    "record": "Bibliografischer Datensatz",
+    "records": "Bibliografische Datensätze",
+    "copy": "Exemplar",
+    "copies": "Exemplare",
+    "callNumber": "Signatur",
+    "barcode": "Barcode",
+    "isbn": "ISBN",
+    "author": "Verfasser",
+    "title": "Titel",
+    "publisher": "Verlag",
+    "publicationYear": "Erscheinungsjahr",
+    "language": "Sprache",
+    "description": "Beschreibung",
+    "availability": "Verfügbarkeit"
+  },
+  "copyStatus": {
+    "available": "Verfügbar",
+    "on_loan": "Ausgeliehen",
+    "reserved": "Vorgemerkt",
+    "withdrawn": "Ausgesondert",
+    "lost": "Verloren"
+  },
+  "patron": {
+    "heading": "Benutzer",
+    "patron": "Benutzer",
+    "fullName": "Vollständiger Name",
+    "birthDate": "Geburtsdatum",
+    "email": "E-Mail",
+    "phone": "Telefon",
+    "address": "Adresse",
+    "membershipStatus": "Mitgliedsstatus",
+    "guardian": "Erziehungsberechtigter",
+    "minorNotice": "Minderjährig — Erziehungsberechtigter erforderlich",
+    "registeredAt": "Registriert am"
+  },
+  "membershipStatus": {
+    "active": "Aktiv",
+    "suspended": "Gesperrt",
+    "expired": "Abgelaufen"
+  },
+  "loan": {
+    "heading": "Ausleihe",
+    "checkOut": "Ausleihen",
+    "checkIn": "Rückgabe",
+    "renew": "Verlängern",
+    "loanDate": "Ausleihdatum",
+    "dueDate": "Fällig am",
+    "returnDate": "Rückgabedatum",
+    "renewals": "Verlängerungen",
+    "overdueFine": "Säumnisgebühr",
+    "overdue": "Überfällig",
+    "returned": "Zurückgegeben"
+  },
+  "hold": {
+    "heading": "Vormerkungen",
+    "placeHold": "Vormerken",
+    "cancelHold": "Vormerkung stornieren",
+    "queuePosition": "Warteposition",
+    "status": "Status"
+  },
+  "holdStatus": {
+    "waiting": "Wartet",
+    "ready": "Abholbereit",
+    "fulfilled": "Erledigt",
+    "cancelled": "Storniert",
+    "expired": "Abgelaufen"
+  }
+}

@@ -1,4 +1,4 @@
-# Könyvtári Rendszer
+# FluxLib  Könyvtári Rendszer
 
 Reális, karbantartható ILS. Egy nyelv (Python/FastAPI), egy adatbázis
 (PostgreSQL + pgvector), egy webes frontend; az AI fázisokra bontva ráépül.
@@ -17,12 +17,38 @@ docker compose up --build
 A `db/schema.sql` az adatbázis első indulásakor automatikusan lefut
 (táblák + szerepkör/jogosultság seed).
 
+## Hitelesítés (1.3)
+
+JWT-alapú bejelentkezés, argon2 jelszó-hash, szerepkör-alapú jogosultság.
+
+- Első indításkor a `.env` `BOOTSTRAP_ADMIN_PASSWORD` mezőjéből létrejön egy
+  admin fiók (csak ha még nincs egyetlen felhasználó sem).
+- Bejelentkezés: `POST /auth/login` (`username` + `password` űrlap) → JWT.
+  A `/docs` "Authorize" gombja közvetlenül használja.
+- Saját adat: `GET /auth/me`. Jog-ellenőrzött demó: `GET /auth/protected`
+  (csak `USER_MANAGE` joggal; egyébként 403, token nélkül 401).
+
+```bash
+# token kérése
+curl -s -X POST localhost:8000/auth/login \
+  -d 'username=admin&password=...' | jq -r .access_token
+```
+
+### Tesztek
+
+```bash
+cd api && pip install -r requirements.txt && pytest
+```
+
+A tesztek élő adatbázis nélkül futnak (a poolt FakePool, a hitelesítést
+`dependency_overrides` helyettesíti).
+
 ## Jelenlegi állapot
 
 - [x] 1.1 Projekt-alap (Compose, FastAPI, health végpontok)
 - [x] 1.2 Adatbázis-séma (ILS alaptáblák, indexek, RBAC seed)
-- [ ] 1.3 Hitelesítés + RBAC  ← következő
-- [ ] 1.4 Olvasókezelés
+- [x] 1.3 Hitelesítés + RBAC (JWT, argon2, `require_permission`)
+- [ ] 1.4 Olvasókezelés  ← következő
 - [ ] 1.5 Katalógus
 - [ ] 1.6 Kölcsönzés
 - [ ] 1.7 Késedelmi díj

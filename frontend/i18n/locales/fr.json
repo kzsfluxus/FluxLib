@@ -1,0 +1,105 @@
+{
+  "app": {
+    "title": "Système de bibliothèque"
+  },
+  "nav": {
+    "catalog": "Catalogue",
+    "patrons": "Lecteurs",
+    "loans": "Prêts",
+    "holds": "Réservations",
+    "account": "Mon compte",
+    "login": "Se connecter",
+    "logout": "Se déconnecter",
+    "language": "Langue"
+  },
+  "common": {
+    "search": "Rechercher",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "edit": "Modifier",
+    "delete": "Supprimer",
+    "create": "Créer",
+    "back": "Retour",
+    "actions": "Actions",
+    "status": "Statut",
+    "loading": "Chargement…"
+  },
+  "auth": {
+    "username": "Nom d'utilisateur",
+    "password": "Mot de passe",
+    "signIn": "Se connecter",
+    "signOut": "Se déconnecter",
+    "signedInAs": "Connecté en tant que {name}",
+    "invalidCredentials": "Nom d'utilisateur ou mot de passe incorrect",
+    "accessDenied": "Vous n'avez pas l'autorisation d'effectuer cette action"
+  },
+  "catalog": {
+    "heading": "Catalogue",
+    "record": "Notice bibliographique",
+    "records": "Notices bibliographiques",
+    "copy": "Exemplaire",
+    "copies": "Exemplaires",
+    "callNumber": "Cote",
+    "barcode": "Code-barres",
+    "isbn": "ISBN",
+    "author": "Auteur",
+    "title": "Titre",
+    "publisher": "Éditeur",
+    "publicationYear": "Année de publication",
+    "language": "Langue",
+    "description": "Description",
+    "availability": "Disponibilité"
+  },
+  "copyStatus": {
+    "available": "Disponible",
+    "on_loan": "En prêt",
+    "reserved": "Réservé",
+    "withdrawn": "Retiré des collections",
+    "lost": "Perdu"
+  },
+  "patron": {
+    "heading": "Lecteurs",
+    "patron": "Lecteur",
+    "fullName": "Nom complet",
+    "birthDate": "Date de naissance",
+    "email": "Courriel",
+    "phone": "Téléphone",
+    "address": "Adresse",
+    "membershipStatus": "Statut d'inscription",
+    "guardian": "Responsable légal",
+    "minorNotice": "Mineur — responsable légal requis",
+    "registeredAt": "Inscrit le"
+  },
+  "membershipStatus": {
+    "active": "Actif",
+    "suspended": "Suspendu",
+    "expired": "Expiré"
+  },
+  "loan": {
+    "heading": "Prêt",
+    "checkOut": "Prêter",
+    "checkIn": "Retour",
+    "renew": "Prolonger",
+    "loanDate": "Date de prêt",
+    "dueDate": "Date d'échéance",
+    "returnDate": "Date de retour",
+    "renewals": "Prolongations",
+    "overdueFine": "Pénalité de retard",
+    "overdue": "En retard",
+    "returned": "Rendu"
+  },
+  "hold": {
+    "heading": "Réservations",
+    "placeHold": "Réserver",
+    "cancelHold": "Annuler la réservation",
+    "queuePosition": "Position dans la file",
+    "status": "Statut"
+  },
+  "holdStatus": {
+    "waiting": "En attente",
+    "ready": "Disponible au retrait",
+    "fulfilled": "Honorée",
+    "cancelled": "Annulée",
+    "expired": "Expirée"
+  }
+}
