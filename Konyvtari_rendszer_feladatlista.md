@@ -179,11 +179,13 @@ Természetes nyelvű, szemantikus keresőfelület a különgyűjteményekhez.
 
 ## Indulás
 
-Az **1.1**–**1.6** részfeladat elkészült: futtatható projekt-csontváz,
+Az **1.1**–**1.7** részfeladat elkészült: futtatható projekt-csontváz,
 teljes adatbázis-séma, hitelesítés + RBAC (JWT, argon2, `require_permission`),
 olvasókezelés (CRUD + kiskorú/kezes logika), katalógus (bibliográfiai rekord +
-példányok CRUD), valamint kölcsönzési modul (kölcsönzés/visszavétel/hosszabbítás +
-előjegyzés). A következő lépés a **1.7 — Késedelmi díj** (éjszakai háttérfeladat).
+példányok CRUD), kölcsönzési modul (kölcsönzés/visszavétel/hosszabbítás +
+előjegyzés), valamint a késedelmi díj (éjszakai APScheduler-feladat + manuális
+`POST /loans/overdue/run`, maximált díjjal, az alkalmazásrétegben). A következő
+lépés a **1.8 — MARC21 import**.
 
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve

@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **FluxLib** (Könyvtári Rendszer) is a realistic, maintainable ILS (Integrated Library System) built with Python/FastAPI, PostgreSQL + pgvector, and a web frontend. Development is AI-phase-structured per `Konyvtari_rendszer_feladatlista.md`.
 
-Current state: Phase 1.1 (skeleton), 1.2 (DB schema), 1.3 (auth + RBAC: JWT, argon2, `require_permission`), 1.4 (reader CRUD + minor/guardian logic), 1.5 (catalog: bibliographic records + book instances CRUD), and 1.6 (loans: borrow/return/renew + reservations) are complete. Next: **1.7 — Overdue fees (nightly background task)**.
+Current state: Phase 1.1 (skeleton), 1.2 (DB schema), 1.3 (auth + RBAC: JWT, argon2, `require_permission`), 1.4 (reader CRUD + minor/guardian logic), 1.5 (catalog: bibliographic records + book instances CRUD), 1.6 (loans: borrow/return/renew + reservations), and 1.7 (overdue fees: nightly APScheduler job + manual `POST /loans/overdue/run`) are complete. Next: **1.8 — MARC21 import**.
 
 ## Running the project
 
@@ -25,14 +25,15 @@ The schema at `db/schema.sql` runs automatically on first DB startup via Docker 
 
 ```
 api/                 # FastAPI application
-  main.py            # app, lifespan (pool + admin bootstrap), health endpoints
+  main.py            # app, lifespan (pool + admin bootstrap + nightly fee scheduler), health
   db.py              # asyncpg pool: create_pool() + get_pool() dependency
   security.py        # argon2 hashing + JWT encode/decode (no FastAPI/DB deps)
   deps.py            # get_current_user (401) + require_permission(code) (403)
+  fees.py            # overdue-fee logic: compute_overdue_fee + apply_overdue_fees (1.7)
   routers/auth.py    # POST /auth/login, GET /auth/me, GET /auth/protected (demo)
   routers/readers.py       # reader CRUD + minor/guardian validation (1.4)
   routers/catalog.py       # bibliographic records + book instances CRUD (1.5)
-  routers/loans.py         # borrow / return / renew (1.6)
+  routers/loans.py         # borrow / return / renew (1.6) + POST /overdue/run (1.7)
   routers/reservations.py  # title-level reservations queue (1.6)
   conftest.py        # FakePool + dependency-override fixtures (tests run without DB)
   tests/             # pytest: security, login/RBAC, readers, catalog, loans, reservations

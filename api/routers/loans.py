@@ -25,6 +25,7 @@ from pydantic import BaseModel
 
 from db import get_pool
 from deps import require_permission
+from fees import apply_overdue_fees
 from routers.readers import is_minor
 
 router = APIRouter(prefix="/loans", tags=["loans"])
@@ -70,6 +71,11 @@ class LoanCreate(BaseModel):
     book_instance_id: UUID
     reader_id: UUID
     branch_id: UUID | None = None
+
+
+class OverdueRunResult(BaseModel):
+    scanned: int
+    updated: int
 
 
 class LoanResponse(BaseModel):
@@ -320,3 +326,19 @@ async def renew_loan(
         new_due,
     )
     return _loan_to_response(row)
+
+
+# --- Késedelmi díj (1.7) -------------------------------------------------
+
+@router.post(
+    "/overdue/run",
+    response_model=OverdueRunResult,
+    dependencies=[Depends(require_permission("LOAN_MANAGE"))],
+)
+async def run_overdue_fees(
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """A késedelmi-díj számítás manuális futtatása (ugyanaz, amit az éjszakai
+    háttérfeladat hív). A lejárt, vissza nem hozott kölcsönzések díja frissül,
+    maximált összegig. Idempotens: ismételt hívás ugyanazt az eredményt adja."""
+    return await apply_overdue_fees(pool)

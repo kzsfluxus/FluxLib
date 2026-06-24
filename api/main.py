@@ -2,18 +2,24 @@
 
 1.1 — futtatható csontváz (életjel + DB-ellenőrzés).
 1.3 — hitelesítés + RBAC (JWT, argon2, ``require_permission``).
-A további üzleti modulok (olvasó, katalógus, kölcsönzés) a következő
-részfeladatokban épülnek rá.
+1.4–1.6 — olvasó / katalógus / kölcsönzés modulok.
+1.7 — éjszakai késedelmi-díj háttérfeladat (APScheduler).
 """
 
 import os
 from contextlib import asynccontextmanager
 
+from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from apscheduler.triggers.cron import CronTrigger
 from fastapi import FastAPI
 
 from db import create_pool
+from fees import apply_overdue_fees
 from routers import auth, catalog, loans, readers, reservations
 from security import hash_password
+
+# Az éjszakai díjszámítás órája (helyi idő szerint), env-ből felülírható.
+OVERDUE_FEE_HOUR = int(os.environ.get("OVERDUE_FEE_HOUR", "2"))
 
 
 async def bootstrap_admin(pool) -> None:
@@ -47,7 +53,23 @@ async def lifespan(app: FastAPI):
     # Kapcsolat-pool létrehozása induláskor, bezárása leálláskor.
     app.state.pool = await create_pool()
     await bootstrap_admin(app.state.pool)
+
+    # 1.7 — éjszakai késedelmi-díj háttérfeladat. A díjlogika az
+    # alkalmazásrétegben (fees.apply_overdue_fees) él; itt csak ütemezzük.
+    scheduler = AsyncIOScheduler()
+    scheduler.add_job(
+        apply_overdue_fees,
+        CronTrigger(hour=OVERDUE_FEE_HOUR, minute=0),
+        args=[app.state.pool],
+        id="overdue_fees",
+        replace_existing=True,
+    )
+    scheduler.start()
+    app.state.scheduler = scheduler
+
     yield
+
+    scheduler.shutdown(wait=False)
     await app.state.pool.close()
 
 

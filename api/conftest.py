@@ -34,6 +34,10 @@ class FakePool:
     async def fetchval(self, query, *args):
         return self._handler(query, args)
 
+    async def execute(self, query, *args):
+        # A díjfrissítő kötegelt UPDATE-jéhez; a handler dönti el a hatást.
+        return self._handler(query, args)
+
 
 def build_app() -> FastAPI:
     """Minimális teszt-app a routerekkel, lifespan (és DB-kapcsolat) nélkül."""
