@@ -101,5 +101,26 @@
     "fulfilled": "Teljesült",
     "cancelled": "Visszavonva",
     "expired": "Lejárt"
+  },
+  "ui": {
+    "searchPlaceholder": "Keresés…",
+    "noResults": "Nincs találat",
+    "select": "Válasszon…",
+    "refresh": "Frissítés",
+    "open": "Megnyitás",
+    "noCopies": "Nincs példány",
+    "account": "Olvasói fiók",
+    "age": "Életkor",
+    "newLoan": "Új kölcsönzés",
+    "activeLoans": "Aktív kölcsönzések",
+    "noActiveLoans": "Nincs aktív kölcsönzés",
+    "selectPatron": "Olvasó kiválasztása",
+    "selectCopy": "Példány kiválasztása",
+    "checkOutSuccess": "Példány kikölcsönözve",
+    "checkInSuccess": "Példány visszavéve",
+    "renewSuccess": "Kölcsönzés meghosszabbítva",
+    "loadError": "Az adatok betöltése sikertelen",
+    "actionError": "A művelet sikertelen",
+    "required": "Kötelező"
   }
 }

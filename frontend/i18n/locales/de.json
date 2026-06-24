@@ -101,5 +101,26 @@
     "fulfilled": "Erledigt",
     "cancelled": "Storniert",
     "expired": "Abgelaufen"
+  },
+  "ui": {
+    "searchPlaceholder": "Suchen…",
+    "noResults": "Keine Ergebnisse",
+    "select": "Auswählen…",
+    "refresh": "Aktualisieren",
+    "open": "Öffnen",
+    "noCopies": "Keine Exemplare",
+    "account": "Benutzerkonto",
+    "age": "Alter",
+    "newLoan": "Neue Ausleihe",
+    "activeLoans": "Aktuelle Ausleihen",
+    "noActiveLoans": "Keine aktuellen Ausleihen",
+    "selectPatron": "Benutzer auswählen",
+    "selectCopy": "Exemplar auswählen",
+    "checkOutSuccess": "Exemplar ausgeliehen",
+    "checkInSuccess": "Exemplar zurückgenommen",
+    "renewSuccess": "Ausleihe verlängert",
+    "loadError": "Daten konnten nicht geladen werden",
+    "actionError": "Der Vorgang ist fehlgeschlagen",
+    "required": "Pflichtfeld"
   }
 }

@@ -101,5 +101,26 @@
     "fulfilled": "Honorée",
     "cancelled": "Annulée",
     "expired": "Expirée"
+  },
+  "ui": {
+    "searchPlaceholder": "Rechercher…",
+    "noResults": "Aucun résultat",
+    "select": "Sélectionner…",
+    "refresh": "Actualiser",
+    "open": "Ouvrir",
+    "noCopies": "Aucun exemplaire",
+    "account": "Compte du lecteur",
+    "age": "Âge",
+    "newLoan": "Nouveau prêt",
+    "activeLoans": "Prêts en cours",
+    "noActiveLoans": "Aucun prêt en cours",
+    "selectPatron": "Sélectionner un lecteur",
+    "selectCopy": "Sélectionner un exemplaire",
+    "checkOutSuccess": "Exemplaire prêté",
+    "checkInSuccess": "Retour enregistré",
+    "renewSuccess": "Prêt renouvelé",
+    "loadError": "Échec du chargement des données",
+    "actionError": "L'opération a échoué",
+    "required": "Obligatoire"
   }
 }

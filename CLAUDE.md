@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **FluxLib** (Könyvtári Rendszer) is a realistic, maintainable ILS (Integrated Library System) built with Python/FastAPI, PostgreSQL + pgvector, and a web frontend. Development is AI-phase-structured per `Konyvtari_rendszer_feladatlista.md`.
 
-Current state: Phase 1.1 (skeleton), 1.2 (DB schema), 1.3 (auth + RBAC: JWT, argon2, `require_permission`), 1.4 (reader CRUD + minor/guardian logic), 1.5 (catalog: bibliographic records + book instances CRUD), 1.6 (loans: borrow/return/renew + reservations), 1.7 (overdue fees: nightly APScheduler job + manual `POST /loans/overdue/run`), and 1.8 (MARC21 import: pymarc → bib records + instances, Dublin Core, `POST /catalog/import/marc`) are complete. Next: **1.9 — Minimal web frontend (i18n: en/hu/fr/de)**.
+Current state: Phase 1.1 (skeleton), 1.2 (DB schema), 1.3 (auth + RBAC: JWT, argon2, `require_permission`), 1.4 (reader CRUD + minor/guardian logic), 1.5 (catalog: bibliographic records + book instances CRUD), 1.6 (loans: borrow/return/renew + reservations), 1.7 (overdue fees: nightly APScheduler job + manual `POST /loans/overdue/run`), 1.8 (MARC21 import: pymarc → bib records + instances, Dublin Core, `POST /catalog/import/marc`), and 1.9 (web frontend: Vue 3 + Vite + Tailwind + vue-i18n, en/hu/fr/de) are complete. Next: **1.10 — Audit log + tests + deployment check**.
 
 ## Running the project
 
@@ -15,9 +15,12 @@ cp .env.example .env      # set DB_PASSWORD
 docker compose up --build
 ```
 
+- Web frontend (Vue SPA): http://localhost:8080
 - API docs: http://localhost:8000/docs
 - Health check: http://localhost:8000/health
 - DB health (confirms seeded roles): http://localhost:8000/health/db → `seeded_roles: 3`
+
+Frontend dev (outside Docker): `cd frontend && npm install && npm run dev` (Vite proxies `/api` → `localhost:8000`). Locale parity check: `python3 frontend/i18n/check_keys.py`.
 
 The schema at `db/schema.sql` runs automatically on first DB startup via Docker entrypoint.
 
@@ -43,10 +46,18 @@ api/                 # FastAPI application
 db/
   schema.sql         # PostgreSQL schema + seed (auto-loaded on first DB startup)
   sample/sample.mrc  # sample MARC21 file for import testing (1.8)
-frontend/
-  i18n/locales/      # en/hu/fr/de translation scaffolding (UI itself is Phase 1.9)
-docker-compose.yml
-.env.example         # DB_PASSWORD, JWT_SECRET, BOOTSTRAP_ADMIN_*
+frontend/            # Vue 3 + Vite + TypeScript + Tailwind SPA (1.9)
+  i18n/locales/      # en/hu/fr/de translations (source of truth; check_keys.py enforces parity)
+  src/
+    api/             # fetch client (/api prefix + JWT) + types + circulation helpers
+    stores/auth.ts   # pinia: token + current user
+    i18n.ts          # vue-i18n setup (loads ../i18n/locales/*, en fallback, localStorage)
+    router.ts        # vue-router + auth guard
+    views/           # Login, Catalog(+record), Patrons(+detail), Circulation
+    components/       # AppHeader, LanguageSwitcher, StatusBadge, ActiveLoansTable
+  Dockerfile, nginx.conf  # build → nginx serving dist, proxying /api → api:8000
+docker-compose.yml   # db + api + web (frontend on :8080)
+.env.example         # DB_PASSWORD, JWT_SECRET, BOOTSTRAP_ADMIN_*, OVERDUE_FEE_*
 ```
 
 ## Architecture

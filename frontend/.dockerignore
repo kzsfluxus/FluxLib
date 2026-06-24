@@ -1,0 +1,5 @@
+node_modules
+dist
+i18n/check_keys.py
+i18n/README.md
+*.log

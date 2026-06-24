@@ -101,5 +101,26 @@
     "fulfilled": "Fulfilled",
     "cancelled": "Cancelled",
     "expired": "Expired"
+  },
+  "ui": {
+    "searchPlaceholder": "Search…",
+    "noResults": "No results",
+    "select": "Select…",
+    "refresh": "Refresh",
+    "open": "Open",
+    "noCopies": "No copies",
+    "account": "Patron account",
+    "age": "Age",
+    "newLoan": "New loan",
+    "activeLoans": "Active loans",
+    "noActiveLoans": "No active loans",
+    "selectPatron": "Select patron",
+    "selectCopy": "Select copy",
+    "checkOutSuccess": "Item checked out",
+    "checkInSuccess": "Item checked in",
+    "renewSuccess": "Loan renewed",
+    "loadError": "Failed to load data",
+    "actionError": "The operation failed",
+    "required": "Required"
   }
 }
