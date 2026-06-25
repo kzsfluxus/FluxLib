@@ -10,7 +10,19 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from db import get_pool
+from embeddings import EMBEDDING_DIM, get_embedder
 from routers import audit, auth, catalog, loans, marc_import, readers, reservations
+
+
+class FakeEmbedder:
+    """Determinisztikus embedder a tesztekhez — nem tölt be valódi modellt.
+
+    A 2.3 óta a rekord-létrehozás/import embeddinget is számol; a tesztekben ezt
+    egy fix, helyes hosszú vektorra cseréljük, hogy ne kelljen torch/modell.
+    """
+
+    def embed(self, text: str) -> list[float]:
+        return [0.1] * EMBEDDING_DIM
 
 
 class FakePool:
@@ -54,7 +66,10 @@ def build_app() -> FastAPI:
 
 @pytest.fixture
 def app():
-    return build_app()
+    app = build_app()
+    # A valódi embedding-modell helyett determinisztikus fake (2.3).
+    app.dependency_overrides[get_embedder] = lambda: FakeEmbedder()
+    return app
 
 
 @pytest.fixture

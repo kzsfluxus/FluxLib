@@ -18,6 +18,7 @@ from pydantic import BaseModel
 from audit import MARC_IMPORT, record_audit
 from db import get_pool
 from deps import require_permission
+from embeddings import Embedder, get_embedder, update_record_embedding
 from marc import parse_records, record_to_bib, record_to_instances
 
 router = APIRouter(prefix="/catalog/import", tags=["catalog-import"])
@@ -61,6 +62,7 @@ async def import_marc(
     file: UploadFile = File(...),
     user: dict = Depends(require_permission("CATALOG_WRITE")),
     pool: asyncpg.Pool = Depends(get_pool),
+    embedder: Embedder = Depends(get_embedder),
 ):
     """MARC21 (.mrc) állomány importja: címek és példányok betöltése."""
     data = await file.read()
@@ -69,6 +71,7 @@ async def import_marc(
     instances_imported = 0
     skipped = 0
     errors: list[ImportItemError] = []
+    imported: list[tuple] = []  # (record_id, title, author, description) az embeddinghez
 
     for index, record in enumerate(parse_records(data)):
         try:
@@ -102,6 +105,14 @@ async def import_marc(
 
         records_imported += 1
         instances_imported += row["instance_count"]
+        imported.append((row["record_id"], bib["title"], bib["author"], bib["description"]))
+
+    # Szemantikus embedding (2.3) a behozott rekordokhoz — best-effort.
+    for record_id, title, author, description in imported:
+        await update_record_embedding(
+            pool, embedder, record_id,
+            title=title, author=author, description=description,
+        )
 
     await record_audit(
         pool,

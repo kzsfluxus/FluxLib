@@ -138,6 +138,16 @@ ALTER TABLE bibliographic_records
 CREATE INDEX idx_biblio_search ON bibliographic_records USING GIN (search_vector);
 
 -- ------------------------------------------------------------
+-- Szemantikus embedding (2.3)
+-- Többnyelvű mondat-embedding (sentence-transformers,
+-- paraphrase-multilingual-MiniLM-L12-v2 → 384 dimenzió). Az alkalmazásréteg
+-- tölti fel (gyarapításkor + visszamenőleges backfill). A hasonlósági index
+-- (HNSW/IVFFlat) a 2.4 szemantikus keresésnél kerül be.
+-- ------------------------------------------------------------
+ALTER TABLE bibliographic_records
+    ADD COLUMN embedding vector(384);
+
+-- ------------------------------------------------------------
 -- Kölcsönzések
 -- ------------------------------------------------------------
 CREATE TABLE loans (

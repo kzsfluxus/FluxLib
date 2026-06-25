@@ -201,7 +201,13 @@ katalógus-nézet keresősávjának bekötése). A **2.2 — Fazettás böngész
 (`GET /catalog/browse`: szerző / kiadási év / nyelv / elérhetőség szerinti
 szűrés + opcionális FTS, fazetta-darabszámokkal — minden fazetta a saját
 dimenziója nélkül számol —, valamint a katalógus-nézet fazetta-oldalsávja). A
-következő lépés a **2.3 — Embedding-pipeline**.
+**2.3 — Embedding-pipeline** szintén kész (`embedding vector(384)` oszlop,
+többnyelvű `sentence-transformers` modell az `embeddings.py`-ban lusta
+betöltéssel és best-effort írással; embedding-generálás rekord-létrehozáskor /
+-módosításkor és MARC-importkor, valamint visszamenőleges feltöltés a
+`POST /catalog/embeddings/backfill` végponttal és a
+`scripts/backfill_embeddings.py` szkripttel). A következő lépés a **2.4 —
+Szemantikus keresés**.
 
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve

@@ -34,6 +34,12 @@ from audit import (
 )
 from db import get_pool
 from deps import require_permission
+from embeddings import (
+    Embedder,
+    backfill_missing,
+    get_embedder,
+    update_record_embedding,
+)
 
 router = APIRouter(prefix="/catalog", tags=["catalog"])
 
@@ -152,6 +158,14 @@ class BrowseResponse(BaseModel):
     total: int
     results: list[BibRecordResponse]
     facets: BrowseFacets
+
+
+class BackfillResult(BaseModel):
+    """Embedding-backfill eredménye (2.3)."""
+
+    processed: int
+    embedded: int
+    failed: int
 
 
 # --- Sor → válasz segédfüggvények ---------------------------------------
@@ -281,6 +295,7 @@ async def create_record(
     data: BibRecordCreate,
     user: dict = Depends(require_permission("CATALOG_WRITE")),
     pool: asyncpg.Pool = Depends(get_pool),
+    embedder: Embedder = Depends(get_embedder),
 ):
     """Új bibliográfiai (cím szintű) rekord rögzítése."""
     row = await pool.fetchrow(
@@ -308,6 +323,11 @@ async def create_record(
         entity_type=ENTITY_RECORD,
         entity_id=row["id"],
         details={"title": row["title"]},
+    )
+    # Szemantikus embedding (2.3) — best-effort, a backfill később pótolja.
+    await update_record_embedding(
+        pool, embedder, row["id"],
+        title=row["title"], author=row["author"], description=row["description"],
     )
     return _record_to_response(row)
 
@@ -501,6 +521,7 @@ async def update_record(
     data: BibRecordUpdate,
     user: dict = Depends(require_permission("CATALOG_WRITE")),
     pool: asyncpg.Pool = Depends(get_pool),
+    embedder: Embedder = Depends(get_embedder),
 ):
     """Bibliográfiai rekord részleges módosítása."""
     fields = data.model_dump(exclude_unset=True)
@@ -538,6 +559,12 @@ async def update_record(
         entity_id=record_id,
         details={"changed": sorted(fields)},
     )
+    # Ha a jelentést hordozó mező változott, frissítjük az embeddinget (2.3).
+    if fields.keys() & {"title", "author", "description"}:
+        await update_record_embedding(
+            pool, embedder, record_id,
+            title=row["title"], author=row["author"], description=row["description"],
+        )
     return _record_to_response(row)
 
 
@@ -574,6 +601,24 @@ async def delete_record(
         entity_type=ENTITY_RECORD,
         entity_id=record_id,
     )
+
+
+@router.post(
+    "/embeddings/backfill",
+    response_model=BackfillResult,
+)
+async def backfill_embeddings(
+    user: dict = Depends(require_permission("CATALOG_WRITE")),
+    pool: asyncpg.Pool = Depends(get_pool),
+    embedder: Embedder = Depends(get_embedder),
+):
+    """Hiányzó szemantikus embeddingek visszamenőleges pótlása (2.3).
+
+    Minden ``embedding IS NULL`` rekordhoz kiszámítja és elmenti a vektort.
+    Best-effort: az egyenként sikertelen rekordok a ``failed`` számba kerülnek,
+    a futás nem szakad meg. (A modell első hívása betölti a modellt, ami lassú.)
+    """
+    return BackfillResult(**await backfill_missing(pool, embedder))
 
 
 # ========================================================================
