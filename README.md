@@ -9,7 +9,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20+%20pgvector-4169E1?logo=postgresql&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3%20+%20Vite-4FC08D?logo=vuedotjs&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
-![Status](https://img.shields.io/badge/fázis-2.3%20kész%20(embedding--pipeline)-brightgreen)
+![Status](https://img.shields.io/badge/fázis-2.5%20kész%20(2.%20fázis%20lezárva)-brightgreen)
 
 ---
 
@@ -316,24 +316,19 @@ katalógus, kölcsönzés, előjegyzés, késedelmi díj, MARC import, audit-nap
 - [x] 2.1 Teljes szöveges keresés (FTS: `hungarian_unaccent` config, súlyozott `tsvector` + GIN, `GET /catalog/search`)
 - [x] 2.2 Fazettás böngészés (`GET /catalog/browse`: szerző / év / nyelv / elérhetőség szűrők + fazetta-darabszámok)
 - [x] 2.3 Embedding-pipeline (`embedding vector(384)`, `sentence-transformers`; generálás gyarapításkor + `POST /catalog/embeddings/backfill`)
+- [x] 2.4 Szemantikus keresés (HNSW koszinusz-index, `GET /catalog/search/semantic`: lekérdezés-embedding → pgvector hasonlóság)
+- [x] 2.5 Hibrid rangsor (`GET /catalog/search/hybrid`: FTS + szemantikus rangsor RRF-fúziója; **2. fázis lezárva**)
 
 A teljes részfeladat-lista: `Konyvtari_rendszer_feladatlista.md`.
 
 ## A fejlesztés következő lépései
 
-A fejlesztés egymásra épülő fázisokban halad. Az **1. fázis lezárult** (mag,
-működő ILS); a **2. fázis (keresés)** folyamatban van (teljes szöveges keresés,
-fazettás böngészés és embedding-pipeline kész), majd az AI-szolgáltatások
-következnek.
+A fejlesztés egymásra épülő fázisokban halad. Az **1. és 2. fázis lezárult** (mag,
+működő ILS + keresés: teljes szöveges, fazettás, szemantikus és hibrid); a soron
+következők az AI-szolgáltatások.
 
-**Soron következő — 2.4: Szemantikus keresés** (lekérdezés-embedding → pgvector
-hasonlósági keresés koszinusz/L2 szerint, vektor-index).
-
-**2. fázis — Keresés.**
-A teljes szöveges keresés (`tsvector` + GIN, `hungarian_unaccent`) **— kész
-(2.1)**, a fazettás böngészés **— kész (2.2)** és az embedding-pipeline
-(`sentence-transformers`, `pgvector`) **— kész (2.3)**; ezt követi a szemantikus
-keresés és végül a kulcsszavas + szemantikus találatok **hibrid rangsorolása**.
+**Soron következő — 3.1: Olvasói preferencia-embedding** (a kölcsönzési/keresési
+előzményekből aggregált, stabil preferencia-vektor előállítása).
 
 **3. fázis — AI-szolgáltatások.**
 Olvasói preferencia-embedding az előzményekből, tartalom-alapú ajánló, helyi LLM

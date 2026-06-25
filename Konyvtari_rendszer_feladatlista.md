@@ -206,8 +206,15 @@ többnyelvű `sentence-transformers` modell az `embeddings.py`-ban lusta
 betöltéssel és best-effort írással; embedding-generálás rekord-létrehozáskor /
 -módosításkor és MARC-importkor, valamint visszamenőleges feltöltés a
 `POST /catalog/embeddings/backfill` végponttal és a
-`scripts/backfill_embeddings.py` szkripttel). A következő lépés a **2.4 —
-Szemantikus keresés**.
+`scripts/backfill_embeddings.py` szkripttel).
+
+Ezzel a **2. fázis lezárult**: a **2.4 — Szemantikus keresés** (HNSW koszinusz-
+index, `GET /catalog/search/semantic`: lekérdezés-embedding → pgvector `<=>`
+hasonlóság, score szerint rangsorolva) és a **2.5 — Hibrid rangsor**
+(`GET /catalog/search/hybrid`: az FTS és a szemantikus rangsor Reciprocal Rank
+Fusion-fúziója egyetlen súlyozott listába, valamint a katalógus-nézet
+böngészés / szemantikus / hibrid mód-választója) is kész. A következő lépés a
+**3.1 — Olvasói preferencia-embedding**.
 
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve

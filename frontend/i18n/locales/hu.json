@@ -57,6 +57,12 @@
     "clear": "Szűrők törlése",
     "results": "{count} találat"
   },
+  "search": {
+    "browse": "Böngészés",
+    "semantic": "Szemantikus",
+    "hybrid": "Hibrid",
+    "hint": "Kezdj gépelni a kereséshez"
+  },
   "copyStatus": {
     "available": "Elérhető",
     "on_loan": "Kölcsönzött",

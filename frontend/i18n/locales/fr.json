@@ -57,6 +57,12 @@
     "clear": "Effacer les filtres",
     "results": "{count} résultats"
   },
+  "search": {
+    "browse": "Parcourir",
+    "semantic": "Sémantique",
+    "hybrid": "Hybride",
+    "hint": "Saisissez une requête"
+  },
   "copyStatus": {
     "available": "Disponible",
     "on_loan": "En prêt",

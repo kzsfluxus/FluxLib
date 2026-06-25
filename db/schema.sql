@@ -138,14 +138,18 @@ ALTER TABLE bibliographic_records
 CREATE INDEX idx_biblio_search ON bibliographic_records USING GIN (search_vector);
 
 -- ------------------------------------------------------------
--- Szemantikus embedding (2.3)
+-- Szemantikus embedding (2.3) + hasonlósági index (2.4)
 -- Többnyelvű mondat-embedding (sentence-transformers,
 -- paraphrase-multilingual-MiniLM-L12-v2 → 384 dimenzió). Az alkalmazásréteg
--- tölti fel (gyarapításkor + visszamenőleges backfill). A hasonlósági index
--- (HNSW/IVFFlat) a 2.4 szemantikus keresésnél kerül be.
+-- tölti fel (gyarapításkor + visszamenőleges backfill). A vektorok
+-- normalizáltak, ezért koszinusz-távolság (`<=>`) szerint keresünk; a HNSW
+-- index gyors közelítő legközelebbi-szomszéd keresést ad (2.4).
 -- ------------------------------------------------------------
 ALTER TABLE bibliographic_records
     ADD COLUMN embedding vector(384);
+
+CREATE INDEX idx_biblio_embedding ON bibliographic_records
+    USING hnsw (embedding vector_cosine_ops);
 
 -- ------------------------------------------------------------
 -- Kölcsönzések

@@ -57,6 +57,12 @@
     "clear": "Clear filters",
     "results": "{count} results"
   },
+  "search": {
+    "browse": "Browse",
+    "semantic": "Semantic",
+    "hybrid": "Hybrid",
+    "hint": "Type a query to search"
+  },
   "copyStatus": {
     "available": "Available",
     "on_loan": "On loan",

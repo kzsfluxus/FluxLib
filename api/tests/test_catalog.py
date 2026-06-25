@@ -216,6 +216,63 @@ def test_search_blank_query_short_circuits(app, client, use_pool):
     assert resp.json() == []
 
 
+# --- Szemantikus keresés (2.4) ------------------------------------------
+
+def test_semantic_unauthenticated_401(client):
+    resp = client.get("/catalog/search/semantic?q=barátság")
+    assert resp.status_code == 401
+
+
+def test_semantic_returns_ranked_results(app, client, use_pool):
+    _override_user(app, {"CATALOG_READ"})
+
+    def handler(query, args):
+        assert "embedding <=> $1::vector" in query
+        return [_rec_row(score=0.95), _rec_row(id="x", title="Más", score=0.71)]
+
+    use_pool(handler)
+    resp = client.get("/catalog/search/semantic?q=gyerekek háborúja")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body) == 2
+    assert body[0]["score"] == 0.95
+    assert body[0]["score"] >= body[1]["score"]
+
+
+def test_semantic_blank_query_short_circuits(app, client, use_pool):
+    _override_user(app, {"CATALOG_READ"})
+
+    def handler(query, args):
+        raise AssertionError("blank query should not hit the database")
+
+    use_pool(handler)
+    resp = client.get("/catalog/search/semantic?q=%20%20")
+    assert resp.status_code == 200
+    assert resp.json() == []
+
+
+# --- Hibrid keresés (2.5) ------------------------------------------------
+
+def test_hybrid_unauthenticated_401(client):
+    resp = client.get("/catalog/search/hybrid?q=barátság")
+    assert resp.status_code == 401
+
+
+def test_hybrid_returns_fused_results(app, client, use_pool):
+    _override_user(app, {"CATALOG_READ"})
+
+    def handler(query, args):
+        assert "UNION ALL" in query  # RRF-fúzió a két rangsorból
+        return [_rec_row(score=0.0325), _rec_row(id="x", title="Más", score=0.0164)]
+
+    use_pool(handler)
+    resp = client.get("/catalog/search/hybrid?q=pál utcai")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body) == 2
+    assert body[0]["score"] >= body[1]["score"]
+
+
 # --- Fazettás böngészés (2.2) -------------------------------------------
 
 def _browse_handler(**counts):

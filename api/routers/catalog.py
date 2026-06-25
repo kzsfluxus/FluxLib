@@ -13,6 +13,7 @@ Egy címhez több példány tartozhat, mindegyik saját állapottal és vonalkó
 Jogosultságok: ``CATALOG_READ`` az olvasáshoz, ``CATALOG_WRITE`` a módosításhoz.
 """
 
+import asyncio
 import json
 from datetime import date
 from uuid import UUID
@@ -38,6 +39,7 @@ from embeddings import (
     Embedder,
     backfill_missing,
     get_embedder,
+    to_vector_literal,
     update_record_embedding,
 )
 
@@ -53,6 +55,12 @@ _REC_COLUMNS = (
 _INST_COLUMNS = (
     "id, bibliographic_record_id, barcode, branch_id, status, condition, acquired_at"
 )
+# A bibliográfiai oszlopok ``br.`` előtaggal — a hibrid JOIN-ban (2.5) az ``id``
+# különben kétértelmű volna a fúziós CTE és a tábla között.
+_REC_COLUMNS_BR = ", ".join(f"br.{c.strip()}" for c in _REC_COLUMNS.split(","))
+
+# Reciprocal Rank Fusion állandó (2.5) — a szokásos k=60.
+_RRF_K = 60
 
 
 # --- Pydantic sémák: bibliográfiai rekord -------------------------------
@@ -134,6 +142,18 @@ class BibRecordSearchResult(BibRecordResponse):
     """Találati elem a teljes szöveges keresésből, relevancia-ponttal (2.1)."""
 
     rank: float
+
+
+class BibRecordSemanticResult(BibRecordResponse):
+    """Szemantikus találat: koszinusz-hasonlóság [0..1] (2.4)."""
+
+    score: float
+
+
+class BibRecordHybridResult(BibRecordResponse):
+    """Hibrid találat: az FTS és a szemantikus rangsor RRF-fúziós pontja (2.5)."""
+
+    score: float
 
 
 # --- Pydantic sémák: fazettás böngészés (2.2) ---------------------------
@@ -393,6 +413,128 @@ async def search_records(
     return [
         BibRecordSearchResult(
             **_record_to_response(r).model_dump(), rank=float(r["rank"])
+        )
+        for r in rows
+    ]
+
+
+async def _query_vector(embedder: Embedder, q: str) -> str:
+    """A keresőkifejezés embeddingje pgvector-literálként (2.4/2.5).
+
+    Ha a modell nem elérhető vagy az inferencia elszáll, 503-at adunk — a
+    szemantikus/hibrid keresés ilyenkor érdemben nem szolgálható ki.
+    """
+    try:
+        vec = await asyncio.to_thread(embedder.embed, q)
+    except Exception:  # noqa: BLE001
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="A szemantikus keresés átmenetileg nem elérhető.",
+        )
+    return to_vector_literal(vec)
+
+
+@router.get(
+    "/search/semantic",
+    response_model=list[BibRecordSemanticResult],
+    dependencies=[Depends(require_permission("CATALOG_READ"))],
+)
+async def semantic_search(
+    q: str = Query(min_length=1, description="Jelentés szerinti keresőkifejezés"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    pool: asyncpg.Pool = Depends(get_pool),
+    embedder: Embedder = Depends(get_embedder),
+):
+    """Szemantikus keresés: a lekérdezés embeddingje → pgvector koszinusz-
+    hasonlóság (2.4).
+
+    A normalizált vektorokon a ``<=>`` koszinusz-távolság szerint rendezünk; a
+    ``score`` a hasonlóság (``1 - távolság``, [0..1]). Jelentés szerinti
+    találatokat ad, nem csak kulcsszó-egyezést.
+    """
+    if not q.strip():
+        return []
+    qvec = await _query_vector(embedder, q)
+    rows = await pool.fetch(
+        f"""
+        SELECT {_REC_COLUMNS}, 1 - (embedding <=> $1::vector) AS score
+        FROM bibliographic_records
+        WHERE embedding IS NOT NULL
+        ORDER BY embedding <=> $1::vector
+        LIMIT $2 OFFSET $3
+        """,
+        qvec,
+        limit,
+        offset,
+    )
+    return [
+        BibRecordSemanticResult(
+            **_record_to_response(r).model_dump(), score=float(r["score"])
+        )
+        for r in rows
+    ]
+
+
+@router.get(
+    "/search/hybrid",
+    response_model=list[BibRecordHybridResult],
+    dependencies=[Depends(require_permission("CATALOG_READ"))],
+)
+async def hybrid_search(
+    q: str = Query(min_length=1, description="Keresőkifejezés (kulcsszó + jelentés)"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    pool: asyncpg.Pool = Depends(get_pool),
+    embedder: Embedder = Depends(get_embedder),
+):
+    """Hibrid keresés: az FTS és a szemantikus rangsor összefésülése egyetlen,
+    súlyozott listába **Reciprocal Rank Fusion**-nel (2.5).
+
+    Mindkét keresés a saját rangsorát adja; egy rekord pontja a két listában
+    elfoglalt helyéből ``sum(1 / (k + rang))`` (k=60). Az RRF nem igényli a
+    pontszámok normalizálását, és robusztusan jobb relevanciát ad, mint külön-
+    külön az FTS vagy a szemantikus lista.
+    """
+    if not q.strip():
+        return []
+    qvec = await _query_vector(embedder, q)
+    rows = await pool.fetch(
+        f"""
+        WITH fts AS (
+            SELECT id, row_number() OVER (
+                ORDER BY ts_rank(search_vector, query) DESC) AS rnk
+            FROM bibliographic_records,
+                 websearch_to_tsquery('hungarian_unaccent', $1) AS query
+            WHERE search_vector @@ query
+            LIMIT 100
+        ),
+        sem AS (
+            SELECT id, row_number() OVER (ORDER BY embedding <=> $2::vector) AS rnk
+            FROM bibliographic_records
+            WHERE embedding IS NOT NULL
+            ORDER BY embedding <=> $2::vector
+            LIMIT 100
+        ),
+        fused AS (
+            SELECT id, sum(1.0 / ($3 + rnk)) AS score
+            FROM (SELECT id, rnk FROM fts UNION ALL SELECT id, rnk FROM sem) u
+            GROUP BY id
+        )
+        SELECT {_REC_COLUMNS_BR}, f.score
+        FROM fused f JOIN bibliographic_records br ON br.id = f.id
+        ORDER BY f.score DESC, br.title
+        LIMIT $4 OFFSET $5
+        """,
+        q,
+        qvec,
+        _RRF_K,
+        limit,
+        offset,
+    )
+    return [
+        BibRecordHybridResult(
+            **_record_to_response(r).model_dump(), score=float(r["score"])
         )
         for r in rows
     ]
