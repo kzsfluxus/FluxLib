@@ -193,12 +193,15 @@ nélkül, localStorage-ban megőrzött nyelvválasztással), valamint az audit-n
 `USER_MANAGE` joghoz kötve, automata tesztekkel és a `scripts/deploy_check.sh`
 tiszta Compose-indulás-ellenőrzéssel).
 
-A **2. fázis (Keresés)** elkezdődött: a **2.1 — Teljes szöveges keresés** kész
+A **2. fázis (Keresés)** folyamatban: a **2.1 — Teljes szöveges keresés** kész
 (`hungarian_unaccent` szövegkeresési konfiguráció, súlyozott generált
 `search_vector` tsvector + GIN index, ékezet-toleráns rangsorolt
 `GET /catalog/search`, idempotens migráció a `db/migrations/` alatt, valamint a
-katalógus-nézet keresősávjának bekötése). A következő lépés a **2.2 — Fazettás
-böngészés**.
+katalógus-nézet keresősávjának bekötése). A **2.2 — Fazettás böngészés** is kész
+(`GET /catalog/browse`: szerző / kiadási év / nyelv / elérhetőség szerinti
+szűrés + opcionális FTS, fazetta-darabszámokkal — minden fazetta a saját
+dimenziója nélkül számol —, valamint a katalógus-nézet fazetta-oldalsávja). A
+következő lépés a **2.3 — Embedding-pipeline**.
 
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve

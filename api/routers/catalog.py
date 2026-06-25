@@ -130,6 +130,30 @@ class BibRecordSearchResult(BibRecordResponse):
     rank: float
 
 
+# --- Pydantic sémák: fazettás böngészés (2.2) ---------------------------
+
+class FacetBucket(BaseModel):
+    """Egy fazetta-érték és a hozzá tartozó találatszám."""
+
+    value: str
+    count: int
+
+
+class BrowseFacets(BaseModel):
+    author: list[FacetBucket]
+    publication_year: list[FacetBucket]
+    language: list[FacetBucket]
+    availability: list[FacetBucket]
+
+
+class BrowseResponse(BaseModel):
+    """Szűrt találati lista + a fazetták darabszámmal (2.2)."""
+
+    total: int
+    results: list[BibRecordResponse]
+    facets: BrowseFacets
+
+
 # --- Sor → válasz segédfüggvények ---------------------------------------
 
 def _loads(value):
@@ -188,6 +212,60 @@ def _build_update(fields: dict, json_cols: set[str]) -> tuple[str, list]:
             set_parts.append(f"{name} = ${i}")
             values.append(value)
     return ", ".join(set_parts), values
+
+
+# Egy példány akkor "elérhető", ha van legalább egy `available` állapotú darabja.
+_AVAILABLE_EXISTS = (
+    "EXISTS (SELECT 1 FROM book_instances bi "
+    "WHERE bi.bibliographic_record_id = br.id AND bi.status = 'available')"
+)
+
+
+def _browse_conditions(
+    *, author, publication_year, language, availability, q, exclude=None
+) -> tuple[list[str], list]:
+    """A böngészés szűrőfeltételei pozicionális paraméterekkel.
+
+    A fazettánál a saját dimenzió kihagyható (``exclude``), hogy a fazetta a
+    *többi* aktív szűrő mellett mutassa az összes választható értéket — ettől
+    marad böngészhető a katalógus akkor is, ha az adott dimenzióban már szűrtünk.
+    A ``q`` (FTS) nem fazetta, hanem mindig érvényes keresési megszorítás.
+    """
+    conds: list[str] = []
+    params: list = []
+
+    def p(value) -> str:
+        params.append(value)
+        return f"${len(params)}"
+
+    if author and exclude != "author":
+        conds.append(f"br.author = {p(author)}")
+    if publication_year is not None and exclude != "publication_year":
+        conds.append(f"br.publication_year = {p(publication_year)}")
+    if language and exclude != "language":
+        conds.append(f"br.language = {p(language)}")
+    if q and q.strip():
+        conds.append(
+            f"br.search_vector @@ websearch_to_tsquery('hungarian_unaccent', {p(q)})"
+        )
+    if availability and exclude != "availability":
+        conds.append(_AVAILABLE_EXISTS if availability == "available"
+                     else f"NOT {_AVAILABLE_EXISTS}")
+    return conds, params
+
+
+def _where(conds: list[str]) -> str:
+    return ("WHERE " + " AND ".join(conds)) if conds else ""
+
+
+def _facet_buckets(rows) -> list[FacetBucket]:
+    """Fazetta-sorok (``value``/``count``) → ``FacetBucket`` lista; a ``value``
+    egységesen szöveg (az évszám is)."""
+    return [
+        FacetBucket(value=str(r["value"]), count=r["count"])
+        for r in rows
+        if r["value"] is not None
+    ]
 
 
 # ========================================================================
@@ -298,6 +376,88 @@ async def search_records(
         )
         for r in rows
     ]
+
+
+@router.get(
+    "/browse",
+    response_model=BrowseResponse,
+    dependencies=[Depends(require_permission("CATALOG_READ"))],
+)
+async def browse_records(
+    author: str | None = Query(default=None),
+    publication_year: int | None = Query(default=None, ge=0, le=2100),
+    language: str | None = Query(default=None, max_length=10),
+    availability: str | None = Query(default=None, pattern="^(available|unavailable)$"),
+    q: str | None = Query(default=None, description="Opcionális FTS-szűrés"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Fazettás böngészés: szűrés szerző / kiadási év / nyelv / elérhetőség
+    szerint, opcionális teljes szöveges szűréssel, fazetta-darabszámokkal.
+
+    A találati lista az összes aktív szűrőt alkalmazza; minden fazetta a *saját*
+    dimenziója nélkül számol (lásd :func:`_browse_conditions`), így a felhasználó
+    a már kiválasztott érték mellett is látja a többi lehetőséget és a számukat.
+    """
+    kwargs = dict(
+        author=author,
+        publication_year=publication_year,
+        language=language,
+        availability=availability,
+        q=q,
+    )
+
+    # Találati lista + összesen (minden szűrővel).
+    conds, params = _browse_conditions(**kwargs)
+    where = _where(conds)
+    total = await pool.fetchval(
+        f"SELECT count(*) AS total FROM bibliographic_records br {where}", *params
+    )
+    rows = await pool.fetch(
+        f"""
+        SELECT {_REC_COLUMNS} FROM bibliographic_records br {where}
+        ORDER BY title
+        LIMIT ${len(params) + 1} OFFSET ${len(params) + 2}
+        """,
+        *params,
+        limit,
+        offset,
+    )
+
+    # Fazetták — mindegyik a saját dimenziója nélkül.
+    async def facet(field: str, expr: str, group: str, order: str):
+        f_conds, f_params = _browse_conditions(**kwargs, exclude=field)
+        f_rows = await pool.fetch(
+            f"""
+            SELECT {expr} AS value, count(*) AS count
+            FROM bibliographic_records br {_where(f_conds)}
+            GROUP BY {group}
+            ORDER BY {order}
+            LIMIT 50
+            """,
+            *f_params,
+        )
+        return _facet_buckets(f_rows)
+
+    facets = BrowseFacets(
+        author=await facet("author", "br.author", "br.author",
+                           "count(*) DESC, br.author"),
+        publication_year=await facet("publication_year", "br.publication_year",
+                                     "br.publication_year", "br.publication_year DESC"),
+        language=await facet("language", "br.language", "br.language",
+                             "count(*) DESC, br.language"),
+        availability=await facet(
+            "availability",
+            f"(CASE WHEN {_AVAILABLE_EXISTS} THEN 'available' ELSE 'unavailable' END)",
+            "1", "value",
+        ),
+    )
+    return BrowseResponse(
+        total=total or 0,
+        results=[_record_to_response(r) for r in rows],
+        facets=facets,
+    )
 
 
 @router.get(

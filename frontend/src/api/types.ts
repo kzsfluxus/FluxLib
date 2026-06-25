@@ -42,6 +42,27 @@ export interface BibRecordSearchResult extends BibRecord {
   rank: number
 }
 
+// Fazettás böngészés (2.2).
+export interface FacetBucket {
+  value: string
+  count: number
+}
+
+export interface BrowseFacets {
+  author: FacetBucket[]
+  publication_year: FacetBucket[]
+  language: FacetBucket[]
+  availability: FacetBucket[]
+}
+
+export interface BrowseResponse {
+  total: number
+  results: BibRecord[]
+  facets: BrowseFacets
+}
+
+export type FacetField = keyof BrowseFacets
+
 export type MembershipStatus = 'active' | 'suspended' | 'expired'
 
 export interface Reader {

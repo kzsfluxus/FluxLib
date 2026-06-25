@@ -216,6 +216,100 @@ def test_search_blank_query_short_circuits(app, client, use_pool):
     assert resp.json() == []
 
 
+# --- Fazettás böngészés (2.2) -------------------------------------------
+
+def _browse_handler(**counts):
+    """FakePool-handler a böngészéshez: a query szövege alapján ad vissza
+    összesen / találat / fazetta sorokat."""
+
+    def handler(query, args):
+        if "count(*) AS total" in query:
+            return 2
+        if "ORDER BY title" in query:
+            return [_rec_row(), _rec_row(id="x", title="Más", author="Más Szerző")]
+        if "GROUP BY br.author" in query:
+            return [{"value": "Molnár Ferenc", "count": 1},
+                    {"value": "Más Szerző", "count": 1}]
+        if "GROUP BY br.publication_year" in query:
+            return [{"value": 1907, "count": 1}]
+        if "GROUP BY br.language" in query:
+            return [{"value": "hu", "count": 2}]
+        if "GROUP BY 1" in query:  # elérhetőség-fazetta
+            return [{"value": "available", "count": 1},
+                    {"value": "unavailable", "count": 1}]
+        return None
+
+    return handler
+
+
+def test_browse_unauthenticated_401(client):
+    resp = client.get("/catalog/browse")
+    assert resp.status_code == 401
+
+
+def test_browse_forbidden_without_read(app, client):
+    _override_user(app, set())  # nincs CATALOG_READ
+    resp = client.get("/catalog/browse")
+    assert resp.status_code == 403
+
+
+def test_browse_returns_results_and_facets(app, client, use_pool):
+    _override_user(app, {"CATALOG_READ"})
+    use_pool(_browse_handler())
+    resp = client.get("/catalog/browse")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["total"] == 2
+    assert len(body["results"]) == 2
+    facets = body["facets"]
+    assert {b["value"]: b["count"] for b in facets["author"]} == {
+        "Molnár Ferenc": 1, "Más Szerző": 1,
+    }
+    assert facets["publication_year"][0]["value"] == "1907"  # év szövegként
+    assert {b["value"] for b in facets["availability"]} == {"available", "unavailable"}
+
+
+def test_browse_invalid_availability_422(app, client, use_pool):
+    _override_user(app, {"CATALOG_READ"})
+    use_pool(_browse_handler())
+    resp = client.get("/catalog/browse?availability=talan")
+    assert resp.status_code == 422  # pattern elveti
+
+
+def test_browse_author_filter_excluded_from_own_facet(app, client, use_pool):
+    """Szerző-szűrésnél a szerző-fazetta NEM tartalmazza a szűrőfeltételt
+    (a saját dimenziót kihagyjuk), a találatok viszont igen."""
+    _override_user(app, {"CATALOG_READ"})
+    seen = {}
+
+    def handler(query, args):
+        if "count(*) AS total" in query:
+            seen["total_has_author"] = "br.author =" in query
+            return 1
+        if "ORDER BY title" in query:
+            seen["results_has_author"] = "br.author =" in query
+            return [_rec_row()]
+        if "GROUP BY br.author" in query:
+            seen["author_facet_has_author"] = "br.author =" in query
+            return [{"value": "Molnár Ferenc", "count": 1}]
+        if "GROUP BY br.publication_year" in query:
+            seen["year_facet_has_author"] = "br.author =" in query
+            return [{"value": 1907, "count": 1}]
+        if "GROUP BY br.language" in query:
+            return [{"value": "hu", "count": 1}]
+        if "GROUP BY 1" in query:
+            return [{"value": "available", "count": 1}]
+        return None
+
+    use_pool(handler)
+    resp = client.get("/catalog/browse?author=Moln%C3%A1r%20Ferenc")
+    assert resp.status_code == 200
+    assert seen["results_has_author"] is True
+    assert seen["total_has_author"] is True
+    assert seen["author_facet_has_author"] is False   # saját dimenzió kihagyva
+    assert seen["year_facet_has_author"] is True       # más fazetta megtartja
+
+
 # --- Könyvpéldányok ------------------------------------------------------
 
 def test_create_instance_succeeds(app, client, use_pool):

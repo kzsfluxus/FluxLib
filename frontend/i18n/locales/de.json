@@ -50,6 +50,13 @@
     "description": "Beschreibung",
     "availability": "Verfügbarkeit"
   },
+  "facet": {
+    "heading": "Filter",
+    "available": "Verfügbar",
+    "unavailable": "Nicht verfügbar",
+    "clear": "Filter zurücksetzen",
+    "results": "{count} Treffer"
+  },
   "copyStatus": {
     "available": "Verfügbar",
     "on_loan": "Ausgeliehen",

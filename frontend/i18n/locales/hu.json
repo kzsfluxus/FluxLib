@@ -50,6 +50,13 @@
     "description": "Leírás",
     "availability": "Elérhetőség"
   },
+  "facet": {
+    "heading": "Szűrők",
+    "available": "Elérhető",
+    "unavailable": "Nem elérhető",
+    "clear": "Szűrők törlése",
+    "results": "{count} találat"
+  },
   "copyStatus": {
     "available": "Elérhető",
     "on_loan": "Kölcsönzött",
