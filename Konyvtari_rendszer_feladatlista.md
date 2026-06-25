@@ -191,8 +191,14 @@ katalógus, olvasói profil, kölcsönzési felület; en/hu/fr/de, beégetett sz
 nélkül, localStorage-ban megőrzött nyelvválasztással), valamint az audit-napló
 (lényeges műveletek best-effort naplózása az `audit_log`-ba + `GET /audit` a
 `USER_MANAGE` joghoz kötve, automata tesztekkel és a `scripts/deploy_check.sh`
-tiszta Compose-indulás-ellenőrzéssel). A következő lépés a **2. fázis — Keresés**
-(**2.1 — Teljes szöveges keresés**).
+tiszta Compose-indulás-ellenőrzéssel).
+
+A **2. fázis (Keresés)** elkezdődött: a **2.1 — Teljes szöveges keresés** kész
+(`hungarian_unaccent` szövegkeresési konfiguráció, súlyozott generált
+`search_vector` tsvector + GIN index, ékezet-toleráns rangsorolt
+`GET /catalog/search`, idempotens migráció a `db/migrations/` alatt, valamint a
+katalógus-nézet keresősávjának bekötése). A következő lépés a **2.2 — Fazettás
+böngészés**.
 
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve

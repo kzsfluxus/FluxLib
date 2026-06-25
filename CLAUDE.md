@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 **FluxLib** (Könyvtári Rendszer) is a realistic, maintainable ILS (Integrated Library System) built with Python/FastAPI, PostgreSQL + pgvector, and a web frontend. Development is AI-phase-structured per `Konyvtari_rendszer_feladatlista.md`.
 
-Current state: Phase 1.1 (skeleton), 1.2 (DB schema), 1.3 (auth + RBAC: JWT, argon2, `require_permission`), 1.4 (reader CRUD + minor/guardian logic), 1.5 (catalog: bibliographic records + book instances CRUD), 1.6 (loans: borrow/return/renew + reservations), 1.7 (overdue fees: nightly APScheduler job + manual `POST /loans/overdue/run`), 1.8 (MARC21 import: pymarc → bib records + instances, Dublin Core, `POST /catalog/import/marc`), 1.9 (web frontend: Vue 3 + Vite + Tailwind + vue-i18n, en/hu/fr/de), and 1.10 (audit log: best-effort `record_audit` on key operations + `GET /audit` under `USER_MANAGE`; audit tests; `scripts/deploy_check.sh` clean-Compose verification) are complete. **Phase 1 is closed.** Next: **2.1 — Full-text search (FTS, Hungarian/unaccent, GIN)**.
+Current state: Phase 1.1 (skeleton), 1.2 (DB schema), 1.3 (auth + RBAC: JWT, argon2, `require_permission`), 1.4 (reader CRUD + minor/guardian logic), 1.5 (catalog: bibliographic records + book instances CRUD), 1.6 (loans: borrow/return/renew + reservations), 1.7 (overdue fees: nightly APScheduler job + manual `POST /loans/overdue/run`), 1.8 (MARC21 import: pymarc → bib records + instances, Dublin Core, `POST /catalog/import/marc`), 1.9 (web frontend: Vue 3 + Vite + Tailwind + vue-i18n, en/hu/fr/de), and 1.10 (audit log: best-effort `record_audit` on key operations + `GET /audit` under `USER_MANAGE`; audit tests; `scripts/deploy_check.sh` clean-Compose verification) are complete. **Phase 1 is closed.** Phase 2 has begun: 2.1 (full-text search: `hungarian_unaccent` text-search config, weighted generated `search_vector` tsvector + GIN index, ranked accent-tolerant `GET /catalog/search`; idempotent migration in `db/migrations/`; frontend Catalog search wired to the endpoint) is complete. Next: **2.2 — Faceted browse (filter by author / year / language / availability, with counts)**.
 
 ## Running the project
 
@@ -39,7 +39,7 @@ api/                 # FastAPI application
   audit.py           # audit log: best-effort record_audit + action constants (1.10)
   routers/auth.py    # POST /auth/login, GET /auth/me, GET /auth/protected (demo)
   routers/readers.py       # reader CRUD + minor/guardian validation (1.4)
-  routers/catalog.py       # bibliographic records + book instances CRUD (1.5)
+  routers/catalog.py       # bib records + instances CRUD (1.5) + GET /search FTS (2.1)
   routers/marc_import.py   # POST /catalog/import/marc — .mrc upload → catalog (1.8)
   routers/loans.py         # borrow / return / renew (1.6) + POST /overdue/run (1.7)
   routers/reservations.py  # title-level reservations queue (1.6)
@@ -49,6 +49,7 @@ api/                 # FastAPI application
   Dockerfile, requirements.txt
 db/
   schema.sql         # PostgreSQL schema + seed (auto-loaded on first DB startup)
+  migrations/        # idempotent migrations for existing DBs (e.g. 2.1_fts.sql)
   sample/sample.mrc  # sample MARC21 file for import testing (1.8)
 scripts/
   deploy_check.sh    # deployment check: clean Compose startup + tests (1.10)
@@ -82,6 +83,7 @@ Key design decisions baked into the schema:
 - **Minor age logic**: `readers.birth_date` is the source of truth. There is no `is_minor` column — age and minor status are computed in the application layer at loan time (age is time-dependent, cannot be a `GENERATED COLUMN`).
 - **bibliographic_records vs. book_instances**: Title-level metadata lives in `bibliographic_records` (with `dublin_core JSONB` and `marc_source TEXT` for MARC21); physical copies are `book_instances` with individual `status` and `barcode`.
 - **MARC21 import (1.8)**: `marc.py` maps a pymarc record → bib fields + Dublin Core, preserving the original in `marc_source`. Physical copies come from the local **949** item field (barcode in `$i`, branch code in `$b` — constants in `marc.py`). Import is atomic per record (single CTE inserts the bib record + all its instances); a bad record (no title, duplicate barcode) is skipped and reported, not fatal.
+- **Full-text search (2.1)**: a `hungarian_unaccent` text-search configuration (a `COPY` of the built-in `hungarian` config with the `unaccent` dictionary prepended to the token mappings) makes search accent-insensitive *and* Hungarian-stemmed. `bibliographic_records.search_vector` is a **STORED generated** `tsvector` weighting title (`A`) > author (`B`) > description (`C`), indexed with GIN (`idx_biblio_search`). The generated column is legal because `to_tsvector(regconfig, …)` is `IMMUTABLE` even when the config uses `unaccent` (the bare `unaccent()` function is only `STABLE`, so it can't be used directly in a generated column / expression index). `GET /catalog/search` parses user input with `websearch_to_tsquery` and ranks with `ts_rank`.
 - **Reservations** are title-level (queue against `bibliographic_record_id`), not instance-level.
 - **RBAC**: `roles` → `role_permissions` → `permissions`. Permissions are string codes (`CATALOG_READ`, `CATALOG_WRITE`, `READER_READ`, `READER_WRITE`, `LOAN_MANAGE`, `USER_MANAGE`). Three seeded roles: `admin` (all), `librarian` (catalog + readers + loans), `reader` (read-only self-service).
 - **audit_log** uses `BIGINT GENERATED ALWAYS AS IDENTITY` (not UUID) for append-only high-volume logging. Writes go through `audit.record_audit` (1.10), which is **best-effort**: an audit-insert failure is logged, not raised, so it never breaks the underlying operation. Endpoints that audit take the user via `user: dict = Depends(require_permission(...))` (declared **before** `pool` so auth resolves first — keeping the 401/403-without-DB test contract).

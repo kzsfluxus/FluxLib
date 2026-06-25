@@ -162,6 +162,60 @@ def test_delete_record_not_found_404(app, client, use_pool):
     assert resp.status_code == 404
 
 
+# --- Teljes szöveges keresés (2.1) --------------------------------------
+
+def test_search_unauthenticated_401(client):
+    resp = client.get("/catalog/search?q=alma")
+    assert resp.status_code == 401
+
+
+def test_search_requires_query_param_422(app, client, use_pool):
+    _override_user(app, {"CATALOG_READ"})
+    use_pool(lambda q, a: [])  # nem hívódik meg: a q validáció előbb elveti
+    resp = client.get("/catalog/search")  # nincs q → validációs hiba
+    assert resp.status_code == 422
+
+
+def test_search_returns_ranked_results(app, client, use_pool):
+    _override_user(app, {"CATALOG_READ"})
+
+    def handler(query, args):
+        assert "websearch_to_tsquery" in query
+        assert "ts_rank" in query
+        return [
+            _rec_row(rank=0.9),
+            _rec_row(id="x", title="Más cím", rank=0.3),
+        ]
+
+    use_pool(handler)
+    resp = client.get("/catalog/search?q=pál utcai")
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body) == 2
+    assert body[0]["rank"] == 0.9
+    assert body[0]["rank"] >= body[1]["rank"]
+
+
+def test_search_no_matches_empty_list(app, client, use_pool):
+    _override_user(app, {"CATALOG_READ"})
+    use_pool(lambda q, a: [])
+    resp = client.get("/catalog/search?q=nincsilyen")
+    assert resp.status_code == 200
+    assert resp.json() == []
+
+
+def test_search_blank_query_short_circuits(app, client, use_pool):
+    _override_user(app, {"CATALOG_READ"})
+
+    def handler(query, args):
+        raise AssertionError("blank query should not hit the database")
+
+    use_pool(handler)
+    resp = client.get("/catalog/search?q=%20%20")  # csak szóköz
+    assert resp.status_code == 200
+    assert resp.json() == []
+
+
 # --- Könyvpéldányok ------------------------------------------------------
 
 def test_create_instance_succeeds(app, client, use_pool):

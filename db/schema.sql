@@ -3,11 +3,11 @@
 -- Egyetlen adatbázis: relációs + (később) vektor + JSONB + FTS.
 -- ============================================================
 
--- Kiterjesztések (a vector/unaccent a 2. fázisban lesz aktív használatban,
--- de már most engedélyezzük, hogy a séma egységesen bővíthető legyen).
+-- Kiterjesztések. Az `unaccent` a 2.1 FTS-hez aktívan használt; a `vector`
+-- a 2.3 embeddingekhez készül, de már most engedélyezzük az egységes sémáért.
 CREATE EXTENSION IF NOT EXISTS pgcrypto;   -- gen_random_uuid()
-CREATE EXTENSION IF NOT EXISTS vector;     -- pgvector (2. fázis: embeddingek)
-CREATE EXTENSION IF NOT EXISTS unaccent;   -- 2. fázis: ékezet-toleráns FTS
+CREATE EXTENSION IF NOT EXISTS vector;     -- pgvector (2.3 fázis: embeddingek)
+CREATE EXTENSION IF NOT EXISTS unaccent;   -- 2.1: ékezet-toleráns FTS
 
 -- ------------------------------------------------------------
 -- Jogosultságkezelés (RBAC)
@@ -75,7 +75,8 @@ CREATE TABLE branches (
 -- ------------------------------------------------------------
 -- Bibliográfiai rekord (cím szintű leírás)
 -- A Dublin Core rugalmas metaadat JSONB-ben; az eredeti MARC megőrizve.
--- (2. fázis: ide kerül az embedding VECTOR és a search_vector tsvector.)
+-- A teljes szöveges kereséshez tartozó `search_vector` oszlopot a tábla után
+-- adjuk hozzá (2.1); az embedding VECTOR a 2.3 fázisban kerül ide.
 -- ------------------------------------------------------------
 CREATE TABLE bibliographic_records (
     id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -106,6 +107,35 @@ CREATE TABLE book_instances (
         CHECK (condition IS NULL OR condition IN ('new', 'good', 'worn', 'damaged')),
     acquired_at              DATE
 );
+
+-- ------------------------------------------------------------
+-- Teljes szöveges keresés (FTS, 2.1)
+-- Magyar szótövezés + ékezet-tolerancia egyetlen szövegkeresési
+-- konfigurációval (hungarian_unaccent): a beépített `hungarian` config
+-- másolata, ahol a tokenek elé az `unaccent` szótár kerül. Így az
+-- "árvíztűrő" és az "arvizturo" ugyanarra a lexémára normalizálódik.
+--
+-- Fontos: az `unaccent()` függvény önmagában csak STABLE, ezért nem
+-- használható generated column / funkcionális index kifejezésben. A
+-- `to_tsvector(regconfig, ...)` viszont IMMUTABLE — még akkor is, ha a
+-- konfiguráció unaccent szótárat tartalmaz —, így a generált oszlop legális.
+-- ------------------------------------------------------------
+CREATE TEXT SEARCH CONFIGURATION hungarian_unaccent ( COPY = hungarian );
+ALTER TEXT SEARCH CONFIGURATION hungarian_unaccent
+    ALTER MAPPING FOR hword, hword_part, word
+    WITH unaccent, hungarian_stem;
+
+-- Súlyozott keresési vektor: a cím a legfontosabb (A), a szerző másodlagos
+-- (B), a leírás harmadlagos (C). A ts_rank ezeket veszi figyelembe rangsorkor.
+ALTER TABLE bibliographic_records
+    ADD COLUMN search_vector tsvector
+    GENERATED ALWAYS AS (
+        setweight(to_tsvector('hungarian_unaccent', coalesce(title, '')),       'A') ||
+        setweight(to_tsvector('hungarian_unaccent', coalesce(author, '')),      'B') ||
+        setweight(to_tsvector('hungarian_unaccent', coalesce(description, '')), 'C')
+    ) STORED;
+
+CREATE INDEX idx_biblio_search ON bibliographic_records USING GIN (search_vector);
 
 -- ------------------------------------------------------------
 -- Kölcsönzések

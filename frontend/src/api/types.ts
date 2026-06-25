@@ -37,6 +37,11 @@ export interface BibRecordDetail extends BibRecord {
   instances: BookInstance[]
 }
 
+// Teljes szöveges keresés találata (2.1): rekord + relevancia-pont.
+export interface BibRecordSearchResult extends BibRecord {
+  rank: number
+}
+
 export type MembershipStatus = 'active' | 'suspended' | 'expired'
 
 export interface Reader {

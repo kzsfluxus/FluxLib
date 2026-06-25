@@ -9,7 +9,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20+%20pgvector-4169E1?logo=postgresql&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3%20+%20Vite-4FC08D?logo=vuedotjs&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
-![Status](https://img.shields.io/badge/fázis-1.10%20kész%20(1.%20fázis%20lezárva)-brightgreen)
+![Status](https://img.shields.io/badge/fázis-2.1%20kész%20(teljes%20szöveges%20keresés)-brightgreen)
 
 ---
 
@@ -313,22 +313,24 @@ katalógus, kölcsönzés, előjegyzés, késedelmi díj, MARC import, audit-nap
 - [x] 1.8 MARC21 import (pymarc, Dublin Core, `POST /catalog/import/marc`)
 - [x] 1.9 Webes frontend (Vue 3 + Vite + Tailwind + vue-i18n, en/hu/fr/de)
 - [x] 1.10 Audit-napló + alap tesztek + telepítés-ellenőrzés (1. fázis lezárva)
+- [x] 2.1 Teljes szöveges keresés (FTS: `hungarian_unaccent` config, súlyozott `tsvector` + GIN, `GET /catalog/search`)
 
 A teljes részfeladat-lista: `Konyvtari_rendszer_feladatlista.md`.
 
 ## A fejlesztés következő lépései
 
 A fejlesztés egymásra épülő fázisokban halad. Az **1. fázis lezárult** (mag,
-működő ILS); a soron következő a keresés, majd az AI-szolgáltatások.
+működő ILS); a **2. fázis (keresés)** elkezdődött a teljes szöveges kereséssel,
+majd az AI-szolgáltatások következnek.
 
-**Soron következő — 2. fázis: Keresés.**
+**Soron következő — 2.2: Fazettás böngészés** (szűrés szerző / kiadási év /
+nyelv / elérhetőség szerint, darabszámokkal).
 
 **2. fázis — Keresés.**
 Teljes szöveges keresés (`tsvector` + GIN index, magyar konfiguráció és
-`unaccent` ékezet-tolerancia), fazettás böngészés, embedding-pipeline
-(`sentence-transformers`, `pgvector`), szemantikus keresés és végül a kulcsszavas
-
-+ szemantikus találatok **hibrid rangsorolása**.
+`unaccent` ékezet-tolerancia) **— kész (2.1)**; ezt követi a fazettás böngészés,
+az embedding-pipeline (`sentence-transformers`, `pgvector`), a szemantikus
+keresés és végül a kulcsszavas + szemantikus találatok **hibrid rangsorolása**.
 
 **3. fázis — AI-szolgáltatások.**
 Olvasói preferencia-embedding az előzményekből, tartalom-alapú ajánló, helyi LLM

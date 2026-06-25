@@ -124,6 +124,12 @@ class BibRecordDetail(BibRecordResponse):
     instances: list[BookInstanceResponse]
 
 
+class BibRecordSearchResult(BibRecordResponse):
+    """Találati elem a teljes szöveges keresésből, relevancia-ponttal (2.1)."""
+
+    rank: float
+
+
 # --- Sor → válasz segédfüggvények ---------------------------------------
 
 def _loads(value):
@@ -249,6 +255,49 @@ async def list_records(
         offset,
     )
     return [_record_to_response(r) for r in rows]
+
+
+@router.get(
+    "/search",
+    response_model=list[BibRecordSearchResult],
+    dependencies=[Depends(require_permission("CATALOG_READ"))],
+)
+async def search_records(
+    q: str = Query(min_length=1, description="Keresőkifejezés (cím / szerző / leírás)"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Teljes szöveges keresés a katalógusban, relevancia szerint rangsorolva.
+
+    A keresés ékezet-toleráns (``hungarian_unaccent`` konfiguráció): az
+    "arvizturo" megtalálja az "árvíztűrő"-t és fordítva. A felhasználói
+    bemenetet a ``websearch_to_tsquery`` értelmezi (idézőjeles kifejezés,
+    ``or``, ``-`` kizárás), így nem dob hibát rosszul formált lekérdezésre.
+    A rangsor a súlyozott ``search_vector`` (cím > szerző > leírás) alapján
+    ``ts_rank``-kal készül.
+    """
+    if not q.strip():
+        return []
+    rows = await pool.fetch(
+        f"""
+        SELECT {_REC_COLUMNS}, ts_rank(search_vector, query) AS rank
+        FROM bibliographic_records,
+             websearch_to_tsquery('hungarian_unaccent', $1) AS query
+        WHERE search_vector @@ query
+        ORDER BY rank DESC, created_at DESC
+        LIMIT $2 OFFSET $3
+        """,
+        q,
+        limit,
+        offset,
+    )
+    return [
+        BibRecordSearchResult(
+            **_record_to_response(r).model_dump(), rank=float(r["rank"])
+        )
+        for r in rows
+    ]
 
 
 @router.get(
