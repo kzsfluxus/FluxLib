@@ -28,6 +28,7 @@
   - [MARC21 import (1.8)](#marc21-import-18)
   - [Webes frontend (1.9)](#webes-frontend-19)
   - [Audit-napló + telepítés-ellenőrzés (1.10)](#audit-napló--telepítés-ellenőrzés-110)
+  - [Keresés (2.1–2.5)](#keresés-2125)
 - [Tesztek](#tesztek)
 - [Jelenlegi állapot](#jelenlegi-állapot)
 - [A fejlesztés következő lépései](#a-fejlesztés-következő-lépései)
@@ -36,7 +37,24 @@
 
 ## Áttekintés
 
-A **FluxLib**  egy integrált könyvtári rendszer (ILS — Integrated Library System), amely a hagyományos könyvtári alapfolyamatokat (olvasónyilvántartás, katalogizálás, kölcsönzés, késedelmi díj, MARC21 import) egyetlen, modern és tesztelhető kódbázisban valósítja meg, majd erre építve fokozatosan kiterjeszti a keresést és az AI-alapú szolgáltatásokat.
+A **FluxLib** egy integrált könyvtári rendszer (ILS — *Integrated Library
+System*), amely a könyvtári működés teljes alapfolyamatát — olvasónyilvántartás,
+katalogizálás, kölcsönzés és előjegyzés, késedelmidíj-kezelés, valamint
+MARC21-alapú állománygyarapítás — egyetlen, koherens és végponttól végpontig
+tesztelt kódbázisban egyesíti. A klasszikus ILS-funkcionalitásra a rendszer
+korszerű kereső- és AI-réteget épít: ékezet-toleráns teljes szöveges keresést,
+fazettás böngészést, valamint vektoralapú szemantikus és hibrid találati
+rangsorolást. A cél egy **kicsiben is teljes, hosszú távon karbantartható**
+architektúra, amely valódi könyvtári üzemre is méretezhető.
+
+> **English.** **FluxLib** is an integrated library system (ILS) that unifies
+> the full core of library operations — patron management, cataloguing,
+> circulation and holds, overdue-fine handling, and MARC21-based acquisitions —
+> in a single, coherent, end-to-end tested codebase. On top of classic ILS
+> functionality it adds a modern search and AI layer: accent-tolerant full-text
+> search, faceted browsing, and vector-based semantic and hybrid ranking. The
+> goal is an architecture that is **complete even at small scale and maintainable
+> for the long term**, yet scalable to real library operations.
 
 A rendszer szándékosan **egy egységes technológiai vonalra** épül: a teljes
 backend Python/FastAPI, az adattárolás kizárólag PostgreSQL (a vektoros keresést
@@ -290,6 +308,87 @@ ellenőrzi a tiszta felállást (build → tesztek → friss `compose up` → `/
 scripts/deploy_check.sh          # a stack fut marad
 scripts/deploy_check.sh --down   # a végén leállítja és eldobja a kötetet
 ```
+
+### Keresés (2.1–2.5)
+
+A FluxLib négy, egymást kiegészítő keresési módot kínál a katalógus felett,
+mindet ugyanazon a PostgreSQL-adatbázison:
+
+- **Teljes szöveges keresés (2.1).** Magyar szótövezésű, **ékezet-toleráns**
+  keresés egyetlen `hungarian_unaccent` szövegkeresési konfigurációval: az
+  „arvizturo” megtalálja az „árvíztűrő”-t és fordítva. A találatok súlyozottan
+  rangsorolódnak (cím > szerző > leírás) egy generált `tsvector` és GIN index
+  felett. Végpont: `GET /catalog/search`.
+- **Fazettás böngészés (2.2).** Szűrés szerző, kiadási év, nyelv és elérhetőség
+  szerint, fazetta-darabszámokkal; minden fazetta a *saját dimenziója nélkül*
+  számol, így a kiválasztott érték mellett is láthatók a többi lehetőségek.
+  Végpont: `GET /catalog/browse`.
+- **Szemantikus keresés (2.4).** A lekérdezésből helyben számolt mondat-embedding
+  (`sentence-transformers`, többnyelvű modell), majd `pgvector` koszinusz-
+  hasonlóság HNSW indexszel — **jelentés szerinti**, nem csupán kulcsszavas
+  találatokkal. Végpont: `GET /catalog/search/semantic`.
+- **Hibrid rangsor (2.5).** A kulcsszavas (FTS) és a jelentés szerinti
+  (szemantikus) rangsor egyetlen, súlyozott listába fésülése **Reciprocal Rank
+  Fusion**-nel — robusztusan jobb relevancia, mint bármelyik mód önmagában.
+  Végpont: `GET /catalog/search/hybrid`.
+
+A keresési mód a webes katalógusban váltható (böngészés / szemantikus / hibrid).
+
+**Miben más, mint a megszokott ILS-keresés.** A klasszikus könyvtári rendszerek
+(pl. Koha, Evergreen) jellemzően kulcsszavas/boolean keresést kínálnak, gyakran
+külön keresőmotorra (Solr, Elasticsearch) támaszkodva. A FluxLib ettől három
+ponton tér el érdemben:
+
+- **Egyetlen adatbázis, külső komponensek nélkül.** A teljes szöveges és a
+  vektoros keresés is a PostgreSQL-ben él (FTS + `unaccent`, illetve `pgvector`)
+  — nincs külön index-szolgáltatás vagy vektoradatbázis, amelyet szinkronban
+  kellene tartani.
+- **Jelentés szerinti és hibrid keresés beépítve.** A szemantikus találatok nem
+  kulcsszó-egyezésre, hanem a tartalom jelentésére épülnek; a hibrid mód pedig a
+  kulcsszavas és a jelentés szerinti erősségeket egyetlen rangsorban egyesíti —
+  nem utólag ráaggatott bővítményként, hanem beépített képességként.
+- **Helyben számolt, adatvédelem-barát embeddingek.** Az embedding-modell helyben
+  fut; a lekérdezések és a katalógus tartalma nem hagyják el a rendszert, külső
+  API-hívás nélkül.
+
+> **English.**
+> FluxLib offers four complementary search modes over the catalogue, all on the
+> same PostgreSQL database:
+>
+> - **Full-text search (2.1).** Hungarian-stemmed, **accent-tolerant** search
+>   through a single `hungarian_unaccent` text-search configuration: "arvizturo"
+>   finds "árvíztűrő" and vice versa. Results are ranked by weight
+>   (title > author > description) over a generated `tsvector` and a GIN index.
+>   Endpoint: `GET /catalog/search`.
+> - **Faceted browse (2.2).** Filtering by author, publication year, language and
+>   availability, with facet counts; each facet is computed *excluding its own
+>   dimension*, so the other options stay visible even after a value is selected.
+>   Endpoint: `GET /catalog/browse`.
+> - **Semantic search (2.4).** A sentence embedding computed locally from the
+>   query (`sentence-transformers`, multilingual model), then `pgvector` cosine
+>   similarity with an HNSW index — **meaning-based** results, not just keyword
+>   matches. Endpoint: `GET /catalog/search/semantic`.
+> - **Hybrid ranking (2.5).** The keyword (FTS) and meaning-based (semantic)
+>   rankings are fused into a single weighted list with **Reciprocal Rank
+>   Fusion** — robustly better relevance than either mode alone. Endpoint:
+>   `GET /catalog/search/hybrid`.
+>
+> The search mode is switchable in the web catalogue (browse / semantic / hybrid).
+>
+> **How it differs from typical ILS search.** Classic library systems (e.g. Koha,
+> Evergreen) usually offer keyword/boolean search, often backed by a separate
+> search engine (Solr, Elasticsearch). FluxLib differs in three substantive ways:
+>
+> - **One database, no external components.** Both full-text and vector search
+>   live in PostgreSQL (FTS + `unaccent`, and `pgvector`) — there is no separate
+>   index service or vector database to keep in sync.
+> - **Meaning-based and hybrid search built in.** Semantic results are based on
+>   the meaning of the content rather than keyword matches, and the hybrid mode
+>   unites keyword and semantic strengths in a single ranking — a built-in
+>   capability, not a bolted-on add-on.
+> - **Locally computed, privacy-friendly embeddings.** The embedding model runs
+>   locally; queries and catalogue content never leave the system, with no
+>   external API calls.
 
 ## Tesztek
 
