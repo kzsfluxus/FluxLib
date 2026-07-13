@@ -9,7 +9,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20+%20pgvector-4169E1?logo=postgresql&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3%20+%20Vite-4FC08D?logo=vuedotjs&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
-![Status](https://img.shields.io/badge/fázis-3.2%20kész-brightgreen)
+![Status](https://img.shields.io/badge/fázis-3.3%20kész-brightgreen)
 
 ---
 
@@ -118,7 +118,8 @@ kódbázissal dolgoznak. A FluxLib ehhez képest néhány tudatos döntésben t�
   - `unaccent` — ékezet-toleráns teljes szöveges keresés a 2. fázistól.
 - **Frontend:** Vue 3 + Vite + TypeScript + Tailwind CSS SPA, `vue-i18n`,
   `pinia` (auth állapot), `vue-router` (auth guard).
-- **Futtatás:** Docker Compose — `db`, `api` és `web` szolgáltatás.
+- **Futtatás:** Docker Compose — `db`, `api`, `web` és `ollama` szolgáltatás
+  (az API az Ollama nélkül is működik, az AI-végpontok ilyenkor 503-at adnak).
 
 ### Adatbázis-séma — kulcsdöntések
 
@@ -190,9 +191,17 @@ docker compose up --build
 - API: http://localhost:8000  (dokumentáció: /docs)
 - Életjel: http://localhost:8000/health
 - DB-ellenőrzés: http://localhost:8000/health/db  → `seeded_roles: 3` ha minden rendben
+- AI-ellenőrzés: http://localhost:8000/ai/health  → az Ollama és a modell állapota
 
 A `db/schema.sql` az adatbázis első indulásakor automatikusan lefut
 (táblák + szerepkör/jogosultság seed).
+
+A helyi LLM-hez (3.3+) a modell letöltése egyszeri kézi lépés (a letöltött
+modell az `ollama_data` kötetben megmarad):
+
+```bash
+docker compose exec ollama ollama pull llama3.2
+```
 
 Frontend fejlesztői mód (Docker nélkül):
 
@@ -419,6 +428,7 @@ katalógus, kölcsönzés, előjegyzés, késedelmi díj, MARC import, audit-nap
 - [x] 2.5 Hibrid rangsor (`GET /catalog/search/hybrid`: FTS + szemantikus rangsor RRF-fúziója; **2. fázis lezárva**)
 - [x] 3.1 Olvasói preferencia-embedding (`readers.preference_embedding`: előzményekből súlyozott, időben lecsengő átlag; `GET /readers/{id}/preference` + rebuild végpontok)
 - [x] 3.2 Tartalom-alapú ajánló (`GET /readers/{id}/recommendations`: a preferencia-vektorhoz legközelebbi, még nem ismert címek pgvectorral)
+- [x] 3.3 Helyi LLM integráció (Ollama a Compose-ban, determinisztikus `POST /ai/generate` + `GET /ai/health`; 504/503 hibakezelés)
 
 A teljes részfeladat-lista: `Konyvtari_rendszer_feladatlista.md`.
 
@@ -428,14 +438,15 @@ A fejlesztés egymásra épülő fázisokban halad. Az **1. és 2. fázis lezár
 működő ILS + keresés: teljes szöveges, fazettás, szemantikus és hibrid); a soron
 következők az AI-szolgáltatások.
 
-**Soron következő — 3.3: Helyi LLM integráció (Ollama)** (Ollama-kapcsolat,
-prompt-sablon, hibakezelés: időtúllépés, elérhetetlenség).
+**Soron következő — 3.4: RAG tudásbázis** (szabályzat / GYIK / nyitvatartás
+szövegeinek darabolása és embeddingelése a pgvectorba, szemantikus
+kereshetőséggel és forrásmegjelöléssel).
 
 **3. fázis — AI-szolgáltatások (folyamatban).**
 Olvasói preferencia-embedding az előzményekből (3.1 — kész), tartalom-alapú
-ajánló (3.2 — kész), helyi LLM integráció (Ollama), RAG tudásbázis és
-forrásmegjelöléssel válaszoló RAG-chatbot, majd mindezek megjelenítése a
-frontenden.
+ajánló (3.2 — kész), helyi LLM integráció Ollamával (3.3 — kész), RAG
+tudásbázis és forrásmegjelöléssel válaszoló RAG-chatbot, majd mindezek
+megjelenítése a frontenden.
 
 **4. fázis — Digitális / webarchívum (csak valós igény esetén).**
 Webcrawl + WARC archiválás, tartalomkinyerés, OCR, NLP-feldolgozás (kulcsszó,

@@ -8,7 +8,7 @@ python-multipart==0.0.9
 APScheduler==3.10.4      # éjszakai késedelmi-díj háttérfeladat (1.7)
 pymarc==5.3.1            # MARC21 import (1.8)
 sentence-transformers==3.0.1   # szemantikus embedding (2.3), többnyelvű modell
+httpx==0.27.0            # Ollama-kliens (3.3) + a TestClient alapja
 # Tesztek (1.3): a require_permission és a login lefedése
 pytest==8.2.2
 pytest-asyncio==0.23.7
-httpx==0.27.0

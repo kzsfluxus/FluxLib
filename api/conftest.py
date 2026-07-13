@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from db import get_pool
 from embeddings import EMBEDDING_DIM, get_embedder
 from routers import (
+    ai,
     audit,
     auth,
     catalog,
@@ -72,6 +73,7 @@ def build_app() -> FastAPI:
     app.include_router(reservations.router)
     app.include_router(preferences.router)
     app.include_router(recommendations.router)
+    app.include_router(ai.router)
     app.include_router(audit.router)
     return app
 

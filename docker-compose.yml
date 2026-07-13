@@ -29,6 +29,9 @@ services:
       OVERDUE_FEE_PER_DAY: ${OVERDUE_FEE_PER_DAY:-50.00}
       OVERDUE_FEE_MAX: ${OVERDUE_FEE_MAX:-5000.00}
       OVERDUE_FEE_GRACE_DAYS: ${OVERDUE_FEE_GRACE_DAYS:-0}
+      OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
+      OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-60}
     ports:
       - "8000:8000"
     depends_on:
@@ -42,5 +45,16 @@ services:
     depends_on:
       - api
 
+  # Helyi LLM (3.3). Az API enélkül is működik (az AI-végpontok 503-mal
+  # jelzik a hiányát) — ezért nincs rá depends_on. A modell letöltése kézi,
+  # egyszeri lépés:  docker compose exec ollama ollama pull llama3.2
+  ollama:
+    image: ollama/ollama:0.9.2
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
 volumes:
   db_data:
+  ollama_data:

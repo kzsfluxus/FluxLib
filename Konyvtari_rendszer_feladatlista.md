@@ -227,8 +227,13 @@ kölcsönzéskor és előjegyzéskor, kézi újraszámítás a
 is kész (`GET /readers/{id}/recommendations`: a preferencia-vektorhoz
 legközelebbi címek pgvector koszinusz-hasonlósággal, score szerint rangsorolva;
 a már kölcsönzött és az aktívan előjegyzett címek kizárva, opcionális
-`available_only` szűrővel). A következő lépés a **3.3 — Helyi LLM integráció
-(Ollama)**.
+`available_only` szűrővel). A **3.3 — Helyi LLM integráció (Ollama)** is kész
+(`ollama` szolgáltatás a Compose-ban, `llm.py` httpx-kliens determinisztikus
+generálással — temperature=0 + fix seed —, prompt-sablon a 3.5 RAG-nek
+előkészítve; `POST /ai/generate` teszt-prompt végpont és `GET /ai/health`
+állapot-végpont; hibakezelés: időtúllépés → 504, elérhetetlen Ollama → 503 —
+az API az Ollama nélkül is működik). A következő lépés a **3.4 — RAG
+tudásbázis**.
 
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve

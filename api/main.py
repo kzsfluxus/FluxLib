@@ -17,6 +17,7 @@ from fastapi import FastAPI
 from db import create_pool
 from fees import apply_overdue_fees
 from routers import (
+    ai,
     audit,
     auth,
     catalog,
@@ -94,6 +95,7 @@ app.include_router(loans.router)
 app.include_router(reservations.router)
 app.include_router(preferences.router)
 app.include_router(recommendations.router)
+app.include_router(ai.router)
 app.include_router(audit.router)
 
 
