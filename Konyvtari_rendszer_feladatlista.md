@@ -238,8 +238,13 @@ determinisztikus darabolás a `knowledge.py`-ban; forrásonként idempotens
 betöltés a `POST /knowledge/documents` végponttal vagy a
 `scripts/load_knowledge.py` szkripttel a `db/knowledge/*.md` mintafájlokból;
 szemantikus keresés forrásmegjelöléssel — `source`/`title`/`chunk_index` —
-a `GET /knowledge/search` végponton). A következő lépés a
-**3.5 — RAG-chatbot végpont**.
+a `GET /knowledge/search` végponton). A **3.5 — RAG-chatbot végpont** is kész
+(`POST /ai/chat`: kérdés-embedding → releváns darabok a tudásbázisból →
+helyi LLM válasz számozott forráshivatkozással — a válasz `sources` listája a
+promptbeli [n] sorszámokat követi; a kontextuson kívüli kérdést két rétegben
+hárítja: hasonlósági küszöb alatt az LLM meghívása nélkül, fix válasszal —
+`grounded: false` —, találat esetén pedig a rendszerprompt köti a modellt a
+kontextushoz). A következő lépés a **3.6 — Frontend: ajánlások + chat**.
 
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve

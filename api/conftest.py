@@ -16,6 +16,7 @@ from routers import (
     audit,
     auth,
     catalog,
+    chat,
     knowledge,
     loans,
     marc_import,
@@ -75,6 +76,7 @@ def build_app() -> FastAPI:
     app.include_router(preferences.router)
     app.include_router(recommendations.router)
     app.include_router(ai.router)
+    app.include_router(chat.router)
     app.include_router(knowledge.router)
     app.include_router(audit.router)
     return app
