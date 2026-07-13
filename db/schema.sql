@@ -194,6 +194,27 @@ CREATE TABLE reservations (
 );
 
 -- ------------------------------------------------------------
+-- RAG tudásbázis (3.4)
+-- Szabályzat / GYIK / nyitvatartás szövegei darabolva (chunk) és
+-- embeddingelve — a 3.5 chatbot forrásmegjelöléses válaszainak alapja.
+-- A `source` a dokumentum azonosítója (pl. fájlnév): újratöltéskor a
+-- forrás régi darabjai törlődnek, így az ingest idempotens.
+-- ------------------------------------------------------------
+CREATE TABLE knowledge_chunks (
+    id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    source      VARCHAR(255) NOT NULL,   -- dokumentum-azonosító (pl. 'gyik.md')
+    title       VARCHAR(255),            -- emberi olvasható forráscím
+    chunk_index INTEGER NOT NULL,        -- a darab sorszáma a forráson belül
+    content     TEXT NOT NULL,
+    embedding   vector(384),
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (source, chunk_index)
+);
+
+CREATE INDEX idx_knowledge_embedding ON knowledge_chunks
+    USING hnsw (embedding vector_cosine_ops);
+
+-- ------------------------------------------------------------
 -- Audit-napló (lényeges műveletek)
 -- ------------------------------------------------------------
 CREATE TABLE audit_log (

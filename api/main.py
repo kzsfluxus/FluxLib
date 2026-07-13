@@ -21,6 +21,7 @@ from routers import (
     audit,
     auth,
     catalog,
+    knowledge,
     loans,
     marc_import,
     preferences,
@@ -96,6 +97,7 @@ app.include_router(reservations.router)
 app.include_router(preferences.router)
 app.include_router(recommendations.router)
 app.include_router(ai.router)
+app.include_router(knowledge.router)
 app.include_router(audit.router)
 
 

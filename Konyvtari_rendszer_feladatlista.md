@@ -232,8 +232,14 @@ a már kölcsönzött és az aktívan előjegyzett címek kizárva, opcionális
 generálással — temperature=0 + fix seed —, prompt-sablon a 3.5 RAG-nek
 előkészítve; `POST /ai/generate` teszt-prompt végpont és `GET /ai/health`
 állapot-végpont; hibakezelés: időtúllépés → 504, elérhetetlen Ollama → 503 —
-az API az Ollama nélkül is működik). A következő lépés a **3.4 — RAG
-tudásbázis**.
+az API az Ollama nélkül is működik). A **3.4 — RAG tudásbázis** is kész
+(`knowledge_chunks` tábla HNSW koszinusz-indexszel; bekezdés-határos,
+determinisztikus darabolás a `knowledge.py`-ban; forrásonként idempotens
+betöltés a `POST /knowledge/documents` végponttal vagy a
+`scripts/load_knowledge.py` szkripttel a `db/knowledge/*.md` mintafájlokból;
+szemantikus keresés forrásmegjelöléssel — `source`/`title`/`chunk_index` —
+a `GET /knowledge/search` végponton). A következő lépés a
+**3.5 — RAG-chatbot végpont**.
 
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve
