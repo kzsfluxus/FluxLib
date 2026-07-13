@@ -213,8 +213,18 @@ index, `GET /catalog/search/semantic`: lekérdezés-embedding → pgvector `<=>`
 hasonlóság, score szerint rangsorolva) és a **2.5 — Hibrid rangsor**
 (`GET /catalog/search/hybrid`: az FTS és a szemantikus rangsor Reciprocal Rank
 Fusion-fúziója egyetlen súlyozott listába, valamint a katalógus-nézet
-böngészés / szemantikus / hibrid mód-választója) is kész. A következő lépés a
-**3.1 — Olvasói preferencia-embedding**.
+böngészés / szemantikus / hibrid mód-választója) is kész.
+
+A **3. fázis (AI-szolgáltatások)** folyamatban: a **3.1 — Olvasói
+preferencia-embedding** kész (`readers.preference_embedding vector(384)`: a
+kölcsönzési/előjegyzési előzmények rekord-embeddingjeinek súlyozott, időben
+lecsengő átlaga egységvektorrá normalizálva — a kölcsönzés erősebb jelzés, mint
+az előjegyzés, a fél-élet env-ből hangolható; best-effort frissítés
+kölcsönzéskor és előjegyzéskor, kézi újraszámítás a
+`POST /readers/{id}/preference/rebuild` és a kötegelt
+`POST /readers/preferences/rebuild` végponttal, lekérdezés a
+`GET /readers/{id}/preference` végponttal). A következő lépés a
+**3.2 — Tartalom-alapú ajánló**.
 
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve

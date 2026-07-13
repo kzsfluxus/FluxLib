@@ -48,6 +48,16 @@ def to_vector_literal(vec) -> str:
     return "[" + ",".join(f"{float(x):.7g}" for x in vec) + "]"
 
 
+def parse_vector(text: str) -> list[float]:
+    """pgvector szövegliterál (``[0.1,0.2,...]``) → lebegőpontos lista.
+
+    A :func:`to_vector_literal` párja: asyncpg típuskodek nélkül szövegként
+    adja vissza a ``vector`` oszlopot, ezzel olvassuk vissza (3.1).
+    """
+    body = text.strip().strip("[]")
+    return [float(x) for x in body.split(",")] if body else []
+
+
 class Embedder(Protocol):
     """Egy szöveget fix hosszú vektorrá alakít."""
 

@@ -50,6 +50,18 @@ CREATE TABLE readers (
 );
 
 -- ------------------------------------------------------------
+-- Olvasói preferencia-embedding (3.1)
+-- A kölcsönzési/előjegyzési előzményekből aggregált, normalizált
+-- preferencia-vektor (súlyozott átlag, időbeli lecsengéssel) — az
+-- alkalmazásréteg (preferences.py) számítja és frissíti. Index nem
+-- kell: a 3.2 ajánló a *könyveket* keresi az olvasó vektorával, nem
+-- fordítva (arra az idx_biblio_embedding szolgál).
+-- ------------------------------------------------------------
+ALTER TABLE readers
+    ADD COLUMN preference_embedding vector(384),
+    ADD COLUMN preference_updated_at TIMESTAMPTZ;
+
+-- ------------------------------------------------------------
 -- Felhasználók (bejelentkező fiókok: személyzet és opcionálisan önkiszolgáló olvasók)
 -- ------------------------------------------------------------
 CREATE TABLE users (

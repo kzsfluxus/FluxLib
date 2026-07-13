@@ -21,6 +21,7 @@ from audit import (
 )
 from db import get_pool
 from deps import require_permission
+from preferences import update_reader_preference
 
 router = APIRouter(prefix="/reservations", tags=["reservations"])
 
@@ -138,6 +139,8 @@ async def create_reservation(
             "queue_position": queue_position,
         },
     )
+    # Olvasói preferencia-vektor frissítése (3.1) — best-effort, mint az audit.
+    await update_reader_preference(pool, data.reader_id)
     return _to_response(row)
 
 

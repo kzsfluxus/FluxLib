@@ -22,6 +22,7 @@ from routers import (
     catalog,
     loans,
     marc_import,
+    preferences,
     readers,
     reservations,
 )
@@ -90,6 +91,7 @@ app.include_router(catalog.router)
 app.include_router(marc_import.router)
 app.include_router(loans.router)
 app.include_router(reservations.router)
+app.include_router(preferences.router)
 app.include_router(audit.router)
 
 

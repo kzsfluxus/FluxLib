@@ -34,6 +34,7 @@ from audit import (
 from db import get_pool
 from deps import require_permission
 from fees import apply_overdue_fees
+from preferences import update_reader_preference
 from routers.readers import is_minor
 
 router = APIRouter(prefix="/loans", tags=["loans"])
@@ -192,6 +193,8 @@ async def create_loan(
             "reader_id": str(data.reader_id),
         },
     )
+    # Olvasói preferencia-vektor frissítése (3.1) — best-effort, mint az audit.
+    await update_reader_preference(pool, data.reader_id)
     return _loan_to_response(row)
 
 
