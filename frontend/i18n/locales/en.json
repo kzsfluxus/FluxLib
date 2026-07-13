@@ -63,6 +63,16 @@
     "hybrid": "Hybrid",
     "hint": "Type a query to search"
   },
+  "chat": {
+    "heading": "Library assistant",
+    "intro": "Ask a question about the library — answers come from the library knowledge base, with sources.",
+    "placeholder": "Ask about rules, opening hours, borrowing…",
+    "send": "Send",
+    "thinking": "Thinking…",
+    "sources": "Sources",
+    "unavailable": "The assistant is currently unavailable. Please try again later.",
+    "error": "Something went wrong. Please try again."
+  },
   "copyStatus": {
     "available": "Available",
     "on_loan": "On loan",
@@ -81,7 +91,9 @@
     "membershipStatus": "Membership status",
     "guardian": "Guardian",
     "minorNotice": "Minor — guardian required",
-    "registeredAt": "Registered"
+    "registeredAt": "Registered",
+    "recommendations": "Recommended titles",
+    "noRecommendations": "No recommendations yet — they appear once the reader has borrowing history."
   },
   "membershipStatus": {
     "active": "Active",

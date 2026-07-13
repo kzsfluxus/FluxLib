@@ -63,6 +63,16 @@
     "hybrid": "Hybrid",
     "hint": "Suchbegriff eingeben"
   },
+  "chat": {
+    "heading": "Bibliotheksassistent",
+    "intro": "Stellen Sie eine Frage zur Bibliothek — die Antworten stammen aus der Wissensdatenbank, mit Quellenangaben.",
+    "placeholder": "Fragen zu Ordnung, Öffnungszeiten, Ausleihe…",
+    "send": "Senden",
+    "thinking": "Denke nach…",
+    "sources": "Quellen",
+    "unavailable": "Der Assistent ist derzeit nicht verfügbar. Bitte versuchen Sie es später erneut.",
+    "error": "Ein Fehler ist aufgetreten. Bitte erneut versuchen."
+  },
   "copyStatus": {
     "available": "Verfügbar",
     "on_loan": "Ausgeliehen",
@@ -81,7 +91,9 @@
     "membershipStatus": "Mitgliedsstatus",
     "guardian": "Erziehungsberechtigter",
     "minorNotice": "Minderjährig — Erziehungsberechtigter erforderlich",
-    "registeredAt": "Registriert am"
+    "registeredAt": "Registriert am",
+    "recommendations": "Empfohlene Titel",
+    "noRecommendations": "Noch keine Empfehlungen — sie erscheinen mit der Ausleihhistorie des Benutzers."
   },
   "membershipStatus": {
     "active": "Aktiv",

@@ -79,6 +79,26 @@ export interface Reader {
   is_minor: boolean
 }
 
+// Tartalom-alapú ajánlás (3.2): rekord + hasonlóság az olvasó ízléséhez.
+export interface Recommendation extends BibRecord {
+  score: number
+}
+
+// RAG-chatbot (3.5): válasz + számozott forráshivatkozások.
+export interface ChatSource {
+  ref: number
+  source: string
+  title: string | null
+  chunk_index: number
+  score: number
+}
+
+export interface ChatResponse {
+  answer: string
+  sources: ChatSource[]
+  grounded: boolean
+}
+
 export interface Loan {
   id: string
   book_instance_id: string

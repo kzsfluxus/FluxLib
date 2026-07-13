@@ -63,6 +63,16 @@
     "hybrid": "Hibrid",
     "hint": "Kezdj gépelni a kereséshez"
   },
+  "chat": {
+    "heading": "Könyvtári asszisztens",
+    "intro": "Tegyél fel kérdést a könyvtárról — a válasz a könyvtári tudásbázisból készül, forrásmegjelöléssel.",
+    "placeholder": "Kérdezz a szabályzatról, nyitvatartásról, kölcsönzésről…",
+    "send": "Küldés",
+    "thinking": "Gondolkodom…",
+    "sources": "Források",
+    "unavailable": "Az asszisztens jelenleg nem elérhető. Próbáld újra később!",
+    "error": "Hiba történt. Próbáld újra!"
+  },
   "copyStatus": {
     "available": "Elérhető",
     "on_loan": "Kölcsönzött",
@@ -81,7 +91,9 @@
     "membershipStatus": "Tagsági állapot",
     "guardian": "Kezes",
     "minorNotice": "Kiskorú — kezes szükséges",
-    "registeredAt": "Regisztráció"
+    "registeredAt": "Regisztráció",
+    "recommendations": "Ajánlott címek",
+    "noRecommendations": "Még nincs ajánlás — az olvasó kölcsönzési előzményei alapján jelenik meg."
   },
   "membershipStatus": {
     "active": "Aktív",

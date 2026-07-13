@@ -3,7 +3,8 @@ import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { api, ApiError } from '@/api/client'
-import type { Reader } from '@/api/types'
+import type { Reader, Recommendation } from '@/api/types'
+import { getRecommendations } from '@/api/ai'
 import { listActiveLoans, checkIn, renew, type EnrichedLoan } from '@/api/circulation'
 import StatusBadge from '@/components/StatusBadge.vue'
 import ActiveLoansTable from '@/components/ActiveLoansTable.vue'
@@ -13,6 +14,7 @@ const route = useRoute()
 
 const reader = ref<Reader | null>(null)
 const loans = ref<EnrichedLoan[]>([])
+const recommendations = ref<Recommendation[]>([])
 const loading = ref(true)
 const error = ref('')
 const busyId = ref<string | null>(null)
@@ -32,6 +34,13 @@ onMounted(async () => {
     error.value = 'load'
   } finally {
     loading.value = false
+  }
+  // Ajánlások (3.2/3.6) — best-effort: a hibája nem érinti a profilt,
+  // üres lista jön, amíg nincs preferencia-vektor (nincs előzmény).
+  try {
+    recommendations.value = await getRecommendations(readerId)
+  } catch {
+    recommendations.value = []
   }
 })
 
@@ -128,6 +137,32 @@ async function onRenew(id: string) {
           @return="onReturn"
           @renew="onRenew"
         />
+      </div>
+
+      <!-- Tartalom-alapú ajánlások (3.2/3.6) az olvasó ízlése alapján -->
+      <div class="space-y-2">
+        <h2 class="text-lg font-semibold">{{ $t('patron.recommendations') }}</h2>
+        <p v-if="recommendations.length === 0" class="text-slate-500">
+          {{ $t('patron.noRecommendations') }}
+        </p>
+        <ul v-else class="grid gap-2 sm:grid-cols-2">
+          <li
+            v-for="r in recommendations"
+            :key="r.id"
+            class="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-white px-3 py-2"
+          >
+            <div class="min-w-0">
+              <p class="truncate font-medium">{{ r.title }}</p>
+              <p class="truncate text-sm text-slate-500">{{ r.author ?? '—' }}</p>
+            </div>
+            <div class="flex shrink-0 items-center gap-2">
+              <span class="text-xs text-slate-400">{{ Math.round(r.score * 100) }}%</span>
+              <RouterLink class="btn-secondary" :to="{ name: 'record', params: { id: r.id } }">
+                {{ $t('ui.open') }}
+              </RouterLink>
+            </div>
+          </li>
+        </ul>
       </div>
     </template>
   </section>

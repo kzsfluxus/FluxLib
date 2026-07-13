@@ -3,6 +3,7 @@ import { ref, reactive, watch, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { api } from '@/api/client'
 import type { BibRecord, BrowseFacets, BrowseResponse, FacetBucket, FacetField } from '@/api/types'
+import ChatPanel from '@/components/ChatPanel.vue'
 
 // Katalógus három keresési móddal:
 //  - browse (2.2): fazettás böngészés + opcionális ékezet-toleráns FTS
@@ -26,6 +27,7 @@ const loading = ref(true)
 const needQuery = ref(false) // szemantikus/hibrid mód üres kereséssel
 
 const showFacets = computed(() => mode.value === 'browse')
+const showChat = ref(false) // RAG-chatbot panel (3.5/3.6)
 
 let debounce: ReturnType<typeof setTimeout> | undefined
 let seq = 0 // versenyhelyzet-védelem
@@ -121,7 +123,21 @@ onBeforeUnmount(() => {
   <section class="space-y-4">
     <div class="flex items-center justify-between">
       <h1 class="text-2xl font-semibold">{{ $t('catalog.heading') }}</h1>
+      <button
+        class="rounded-lg border px-3 py-1.5 text-sm"
+        :class="
+          showChat
+            ? 'border-blue-600 bg-blue-600 text-white'
+            : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+        "
+        @click="showChat = !showChat"
+      >
+        {{ $t('chat.heading') }}
+      </button>
     </div>
+
+    <!-- RAG-chatbot (3.5/3.6): tudásbázis-alapú válaszok forrásmegjelöléssel -->
+    <ChatPanel v-if="showChat" />
 
     <div class="flex flex-wrap items-center gap-3">
       <!-- Mód-választó -->

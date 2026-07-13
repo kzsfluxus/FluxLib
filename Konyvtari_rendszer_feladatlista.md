@@ -244,7 +244,17 @@ helyi LLM válasz számozott forráshivatkozással — a válasz `sources` list�
 promptbeli [n] sorszámokat követi; a kontextuson kívüli kérdést két rétegben
 hárítja: hasonlósági küszöb alatt az LLM meghívása nélkül, fix válasszal —
 `grounded: false` —, találat esetén pedig a rendszerprompt köti a modellt a
-kontextushoz). A következő lépés a **3.6 — Frontend: ajánlások + chat**.
+kontextushoz).
+
+Ezzel a **3. fázis lezárult**: a **3.6 — Frontend: ajánlások + chat** is kész
+(az olvasói profil a kölcsönzések alatt tartalom-alapú ajánlásokat mutat
+hasonlósági százalékkal — üres állapota jelzi, hogy előzményből épül; a
+katalógus-nézetben kapcsolható „Könyvtári asszisztens" chat-panel a
+`POST /ai/chat`-re építve: forráshivatkozások a válasz alatt, a fedezet
+nélküli válasz borostyán színnel, az LLM/embedding kiesése — 503/504 — a
+beszélgetésben jelezve; i18n kulcsok en/hu/fr/de nyelven, kulcs-paritás
+ellenőrizve). A 4. fázis (digitális/webarchívum) csak valós igény esetén
+indul.
 
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve

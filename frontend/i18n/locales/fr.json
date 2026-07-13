@@ -63,6 +63,16 @@
     "hybrid": "Hybride",
     "hint": "Saisissez une requête"
   },
+  "chat": {
+    "heading": "Assistant de bibliothèque",
+    "intro": "Posez une question sur la bibliothèque — les réponses proviennent de la base de connaissances, avec les sources.",
+    "placeholder": "Règlement, horaires, emprunts…",
+    "send": "Envoyer",
+    "thinking": "Réflexion…",
+    "sources": "Sources",
+    "unavailable": "L'assistant est actuellement indisponible. Réessayez plus tard.",
+    "error": "Une erreur est survenue. Veuillez réessayer."
+  },
   "copyStatus": {
     "available": "Disponible",
     "on_loan": "En prêt",
@@ -81,7 +91,9 @@
     "membershipStatus": "Statut d'inscription",
     "guardian": "Responsable légal",
     "minorNotice": "Mineur — responsable légal requis",
-    "registeredAt": "Inscrit le"
+    "registeredAt": "Inscrit le",
+    "recommendations": "Titres recommandés",
+    "noRecommendations": "Pas encore de recommandations — elles apparaissent avec l'historique d'emprunt du lecteur."
   },
   "membershipStatus": {
     "active": "Actif",
