@@ -223,8 +223,12 @@ az előjegyzés, a fél-élet env-ből hangolható; best-effort frissítés
 kölcsönzéskor és előjegyzéskor, kézi újraszámítás a
 `POST /readers/{id}/preference/rebuild` és a kötegelt
 `POST /readers/preferences/rebuild` végponttal, lekérdezés a
-`GET /readers/{id}/preference` végponttal). A következő lépés a
-**3.2 — Tartalom-alapú ajánló**.
+`GET /readers/{id}/preference` végponttal). A **3.2 — Tartalom-alapú ajánló**
+is kész (`GET /readers/{id}/recommendations`: a preferencia-vektorhoz
+legközelebbi címek pgvector koszinusz-hasonlósággal, score szerint rangsorolva;
+a már kölcsönzött és az aktívan előjegyzett címek kizárva, opcionális
+`available_only` szűrővel). A következő lépés a **3.3 — Helyi LLM integráció
+(Ollama)**.
 
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve

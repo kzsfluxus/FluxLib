@@ -9,7 +9,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20+%20pgvector-4169E1?logo=postgresql&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3%20+%20Vite-4FC08D?logo=vuedotjs&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
-![Status](https://img.shields.io/badge/fázis-3.1%20kész-brightgreen)
+![Status](https://img.shields.io/badge/fázis-3.2%20kész-brightgreen)
 
 ---
 
@@ -418,6 +418,7 @@ katalógus, kölcsönzés, előjegyzés, késedelmi díj, MARC import, audit-nap
 - [x] 2.4 Szemantikus keresés (HNSW koszinusz-index, `GET /catalog/search/semantic`: lekérdezés-embedding → pgvector hasonlóság)
 - [x] 2.5 Hibrid rangsor (`GET /catalog/search/hybrid`: FTS + szemantikus rangsor RRF-fúziója; **2. fázis lezárva**)
 - [x] 3.1 Olvasói preferencia-embedding (`readers.preference_embedding`: előzményekből súlyozott, időben lecsengő átlag; `GET /readers/{id}/preference` + rebuild végpontok)
+- [x] 3.2 Tartalom-alapú ajánló (`GET /readers/{id}/recommendations`: a preferencia-vektorhoz legközelebbi, még nem ismert címek pgvectorral)
 
 A teljes részfeladat-lista: `Konyvtari_rendszer_feladatlista.md`.
 
@@ -427,14 +428,14 @@ A fejlesztés egymásra épülő fázisokban halad. Az **1. és 2. fázis lezár
 működő ILS + keresés: teljes szöveges, fazettás, szemantikus és hibrid); a soron
 következők az AI-szolgáltatások.
 
-**Soron következő — 3.2: Tartalom-alapú ajánló** (a preferencia-vektorhoz
-legközelebbi, még nem ismert címek ajánlása pgvectorral, a már kölcsönzött
-tételek kiszűrésével).
+**Soron következő — 3.3: Helyi LLM integráció (Ollama)** (Ollama-kapcsolat,
+prompt-sablon, hibakezelés: időtúllépés, elérhetetlenség).
 
 **3. fázis — AI-szolgáltatások (folyamatban).**
 Olvasói preferencia-embedding az előzményekből (3.1 — kész), tartalom-alapú
-ajánló, helyi LLM integráció (Ollama), RAG tudásbázis és forrásmegjelöléssel
-válaszoló RAG-chatbot, majd mindezek megjelenítése a frontenden.
+ajánló (3.2 — kész), helyi LLM integráció (Ollama), RAG tudásbázis és
+forrásmegjelöléssel válaszoló RAG-chatbot, majd mindezek megjelenítése a
+frontenden.
 
 **4. fázis — Digitális / webarchívum (csak valós igény esetén).**
 Webcrawl + WARC archiválás, tartalomkinyerés, OCR, NLP-feldolgozás (kulcsszó,

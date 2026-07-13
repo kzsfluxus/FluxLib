@@ -19,6 +19,7 @@ from routers import (
     marc_import,
     preferences,
     readers,
+    recommendations,
     reservations,
 )
 
@@ -70,6 +71,7 @@ def build_app() -> FastAPI:
     app.include_router(loans.router)
     app.include_router(reservations.router)
     app.include_router(preferences.router)
+    app.include_router(recommendations.router)
     app.include_router(audit.router)
     return app
 

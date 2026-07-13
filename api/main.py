@@ -24,6 +24,7 @@ from routers import (
     marc_import,
     preferences,
     readers,
+    recommendations,
     reservations,
 )
 from security import hash_password
@@ -92,6 +93,7 @@ app.include_router(marc_import.router)
 app.include_router(loans.router)
 app.include_router(reservations.router)
 app.include_router(preferences.router)
+app.include_router(recommendations.router)
 app.include_router(audit.router)
 
 
