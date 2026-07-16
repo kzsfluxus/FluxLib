@@ -6,7 +6,9 @@ services:
       POSTGRES_PASSWORD: ${DB_PASSWORD:-library_dev}
       POSTGRES_DB: library
     ports:
-      - "5432:5432"
+      # Hoszt-port a fejlesztői psql-hozzáféréshez — ha a gépen natív
+      # PostgreSQL fut az 5432-n, a DB_PORT env-vel áttehető (pl. 5433).
+      - "${DB_PORT:-5432}:5432"
     volumes:
       - db_data:/var/lib/postgresql/data
       # A séma az adatbázis ELSŐ indulásakor automatikusan lefut:
@@ -62,8 +64,9 @@ services:
   # egyszeri lépés:  docker compose exec ollama ollama pull llama3.2
   ollama:
     image: ollama/ollama:0.9.2
-    ports:
-      - "11434:11434"
+    # Nincs hoszt-port: az API a Compose-hálózaton éri el (ollama:11434), a
+    # kézi modell-letöltés `docker compose exec`-kel megy — így a stack olyan
+    # gépen is elindul, ahol natív Ollama fut a 11434-es porton.
     volumes:
       - ollama_data:/root/.ollama
 
