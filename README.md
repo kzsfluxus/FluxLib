@@ -9,7 +9,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20+%20pgvector-4169E1?logo=postgresql&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3%20+%20Vite-4FC08D?logo=vuedotjs&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
-![Status](https://img.shields.io/badge/fázis-4.5%20kész%20(4.%20fázis%20folyamatban)-brightgreen)
+![Status](https://img.shields.io/badge/fázis-4.6%20kész%20(teljes%20roadmap%20lezárva)-brightgreen)
 
 ---
 
@@ -29,6 +29,7 @@
   - [Webes frontend (1.9)](#webes-frontend-19)
   - [Audit-napló + telepítés-ellenőrzés (1.10)](#audit-napló--telepítés-ellenőrzés-110)
   - [Keresés (2.1–2.5)](#keresés-2125)
+  - [AI-szolgáltatások (3.1–3.6)](#ai-szolgáltatások-3136)
   - [Webarchívum (4.1–4.6)](#webarchívum-4146)
 - [Tesztek](#tesztek)
 - [Jelenlegi állapot](#jelenlegi-állapot)
@@ -432,6 +433,79 @@ ponton tér el érdemben:
 > - **Locally computed, privacy-friendly embeddings.** The embedding model runs
 >   locally; queries and catalogue content never leave the system, with no
 >   external API calls.
+
+### AI-szolgáltatások (3.1–3.6)
+
+A keresési rétegre épülő AI-funkciók mind **helyben futnak** (helyi
+embedding-modell + helyi LLM az Ollamán keresztül), így az olvasói előzmények
+és a tudásbázis tartalma nem hagyják el a rendszert.
+
+- **Olvasói preferencia-embedding (3.1).** A rendszer minden olvasóhoz egy
+  preferencia-vektort tart karban (`readers.preference_embedding`), amely az
+  előzményeiből — kölcsönzött (1,0 súly) és előjegyzett (0,5 súly) címek
+  rekord-embeddingjeiből — számított, **időben lecsengő súlyozott átlag**
+  (fél-élet: `PREFERENCE_HALF_LIFE_DAYS`, alapból 180 nap): a friss érdeklődés
+  többet nyom a latban, a régi ízlés fokozatosan halványul. A vektor
+  kölcsönzéskor és előjegyzéskor *best-effort* frissül (a fő műveletet sosem
+  buktatja), és kézzel is újraszámolható — olvasónként
+  (`POST /readers/{id}/preference/rebuild`) vagy kötegben
+  (`POST /readers/preferences/rebuild`, pl. egy embedding-backfill után).
+- **Tartalom-alapú ajánló (3.2).** A `GET /readers/{id}/recommendations` a
+  katalógusból a preferencia-vektorhoz **jelentésben legközelebbi** címeket
+  adja vissza (pgvector koszinusz-hasonlóság, hasonlósági score-ral), kihagyva,
+  amit az olvasó már ismer: a valaha kölcsönzött és az aktívan előjegyzett
+  címeket. Az `available_only=true` paraméterrel csak elérhető példányú címek
+  jönnek. Előzmények nélküli olvasó üres listát kap — nem hibát.
+- **Helyi LLM integráció (3.3).** A Compose-stack `ollama` szolgáltatása helyi
+  nagynyelvi modellt ad a rendszer alá (alapból `llama3.2`). A generálás
+  **determinisztikus** (0 hőmérséklet + rögzített seed): ugyanarra a kérdésre
+  ugyanaz a válasz jön. Az API az Ollama nélkül is teljes értékűen működik —
+  az AI-végpontok ilyenkor értelmes hibát adnak (elérhetetlen szolgáltatás:
+  503, időtúllépés: 504), a `GET /ai/health` pedig hitelesítés nélkül mutatja
+  az Ollama és a modell állapotát.
+- **RAG tudásbázis (3.4).** A chatbot tudásanyaga (könyvtári szabályzat, GYIK,
+  nyitvatartás — minták: `db/knowledge/*.md`) bekezdéshatáron darabolva,
+  embeddinggel együtt a `knowledge_chunks` táblába kerül (HNSW index). A
+  betöltés forrásonként **idempotens** (újratöltéskor a forrás darabjai
+  cserélődnek), és a vektorok a törlés *előtt* számítódnak — modell-kimaradás
+  nem viszi el a meglévő tartalmat. Szemantikus keresés forrásmegjelöléssel:
+  `GET /knowledge/search`.
+- **RAG-chatbot (3.5).** A `POST /ai/chat` a kérdéshez a tudásbázisból kikeresi
+  a legrelevánsabb darabokat, és a helyi LLM **számozott forráshivatkozásokkal**
+  (`[1]`, `[2]` …) válaszol; a válasz melletti `sources` lista a hivatkozásokat
+  feloldhatóvá teszi. A kontextuson kívüli kérdés kezelése **kétrétegű**: ha a
+  találatok a `RAG_MIN_SCORE` küszöb alatt maradnak, a rendszer az LLM hívása
+  *nélkül*, determinisztikusan hárít (`grounded: false`); küszöb felett a
+  rendszerprompt köti a modellt a megadott kontextushoz.
+- **Frontend (3.6).** Az ajánlások hasonlósági százalékkal az **olvasói
+  profilban** jelennek meg (előzmények híján a felület elmagyarázza, hogy az
+  ajánló a kölcsönzési előzményekből épül); a katalógusnézetben kapcsolható
+  **„Könyvtári asszisztens”** chat-panel válaszol a tudásbázisból, a válaszok
+  alatt forrásmegjelöléssel — a nem megalapozott (ungrounded) válasz borostyán
+  színnel jelölve, az LLM-hibák (503/504) a beszélgetésen belül, barátságosan
+  jelennek meg. Mindez a felület mind a négy nyelvén (en/hu/fr/de).
+
+```bash
+# a tudásbázis feltöltése a minta-forrásokból (db/knowledge/*.md)
+docker compose exec api python scripts/load_knowledge.py
+
+# olvasói preferencia-vektor megtekintése és újraszámolása
+curl -s "localhost:8000/readers/$READER_ID/preference" -H "Authorization: Bearer $TOKEN"
+curl -s -X POST "localhost:8000/readers/$READER_ID/preference/rebuild" -H "Authorization: Bearer $TOKEN"
+
+# tartalom-alapú ajánlások (csak elérhető példányú címek)
+curl -s "localhost:8000/readers/$READER_ID/recommendations?available_only=true" \
+  -H "Authorization: Bearer $TOKEN"
+
+# RAG-chatbot: tudásbázis-alapú válasz forráshivatkozással
+curl -s -X POST localhost:8000/ai/chat \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"question": "Hány napra kölcsönözhetek, és hányszor hosszabbíthatok?"}'
+# → {"answer":"... [1] ...","grounded":true,"sources":[{"ref":1,"source":"policy.md",...}]}
+```
+
+Meglévő adatbázishoz az idempotens migrációk:
+`db/migrations/3.1_reader_preferences.sql` és `db/migrations/3.4_knowledge_base.sql`.
 
 ### Webarchívum (4.1–4.6)
 
