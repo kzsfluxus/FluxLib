@@ -9,7 +9,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20+%20pgvector-4169E1?logo=postgresql&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3%20+%20Vite-4FC08D?logo=vuedotjs&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
-![Status](https://img.shields.io/badge/fázis-4.3%20kész%20(4.%20fázis%20folyamatban)-brightgreen)
+![Status](https://img.shields.io/badge/fázis-4.4%20kész%20(4.%20fázis%20folyamatban)-brightgreen)
 
 ---
 
@@ -29,7 +29,7 @@
   - [Webes frontend (1.9)](#webes-frontend-19)
   - [Audit-napló + telepítés-ellenőrzés (1.10)](#audit-napló--telepítés-ellenőrzés-110)
   - [Keresés (2.1–2.5)](#keresés-2125)
-  - [Webarchívum (4.1–4.3)](#webarchívum-4143)
+  - [Webarchívum (4.1–4.4)](#webarchívum-4144)
 - [Tesztek](#tesztek)
 - [Jelenlegi állapot](#jelenlegi-állapot)
 - [A fejlesztés következő lépései](#a-fejlesztés-következő-lépései)
@@ -160,6 +160,7 @@ api/                       # FastAPI alkalmazás
   archive.py               # webarchívum: httpx letöltés + warcio WARC-írás + napló (4.1)
   extract.py               # tartalomkinyerés: trafilatura fő szöveg + metaadat a WARC-okból (4.2)
   ocr.py                   # OCR: Tesseract szöveg képekből/PDF-ekből, oldalankénti döntéssel (4.3)
+  nlp.py                   # NLP: KeyBERT kulcsszavak + huspacy entitások + BERTopic témák (4.4)
   routers/auth.py          # POST /auth/login, GET /auth/me, GET /auth/protected (demó)
   routers/readers.py       # olvasó CRUD + kiskorú/kezes validáció (1.4)
   routers/catalog.py       # bib CRUD (1.5) + /search FTS (2.1) + /browse (2.2) + semantic/hybrid (2.4–2.5)
@@ -171,10 +172,10 @@ api/                       # FastAPI alkalmazás
   routers/ai.py            # POST /ai/generate (USER_MANAGE) + GET /ai/health (3.3)
   routers/knowledge.py     # tudásbázis: betöltés/lista/törlés + szemantikus /search (3.4)
   routers/chat.py          # POST /ai/chat — RAG-chatbot forráshivatkozással (3.5)
-  routers/archive.py       # webarchívum: cél-CRUD + /run + napló (4.1) + /extract/run + dokumentumok (4.2) + /ocr/run (4.3)
+  routers/archive.py       # webarchívum: cél-CRUD + /run + napló (4.1) + /extract/run + dokumentumok (4.2) + /ocr/run (4.3) + /nlp/run (4.4)
   routers/audit.py         # GET /audit — audit-napló lekérdezése (USER_MANAGE, 1.10)
   conftest.py              # FakePool + dependency-override fixture-ök (teszt DB nélkül)
-  tests/                   # pytest: security, login/RBAC, readers, catalog, loans, reservations, fees, marc, audit, embeddings, preferences, recommendations, ai, knowledge, chat, archive, extract, ocr
+  tests/                   # pytest: security, login/RBAC, readers, catalog, loans, reservations, fees, marc, audit, embeddings, preferences, recommendations, ai, knowledge, chat, archive, extract, ocr, nlp
   Dockerfile, requirements.txt
 db/
   schema.sql               # PostgreSQL séma + seed (első DB-indításkor automatikusan betöltődik)
@@ -251,6 +252,10 @@ A beállítások a `.env` fájlból jönnek (sablon: `.env.example`).
 | `ARCHIVE_FETCH_TIMEOUT_SECONDS`                     | Egy archív letöltés időkorlátja másodpercben (4.1).                                           |
 | `OCR_LANGS`                                         | A Tesseract nyelve(i) a szkennelt anyagokhoz, pl. `hun` vagy `hun+eng` (4.3).                 |
 | `OCR_PDF_MAX_PAGES`                                 | Dokumentumonként legfeljebb ennyi PDF-oldal kerül feldolgozásra (4.3).                        |
+| `NLP_KEYWORDS_TOP_K`                                | Dokumentumonként kinyert súlyozott kulcsszavak száma (4.4).                                   |
+| `NLP_SPACY_MODEL`                                   | A huspacy magyar modell a névelem-felismeréshez (4.4).                                        |
+| `NLP_TOPIC_MIN_DOCS`                                | Ennyi dokumentumtól fut a témamodellezés (alatta kimarad, 4.4).                               |
+| `NLP_MAX_TEXT_CHARS`                                | A modelleknek átadott szöveg hossz-korlátja karakterben (4.4).                                |
 
 ## Funkciók
 
@@ -427,7 +432,7 @@ ponton tér el érdemben:
 >   locally; queries and catalogue content never leave the system, with no
 >   external API calls.
 
-### Webarchívum (4.1–4.3)
+### Webarchívum (4.1–4.4)
 
 Ütemezett webcrawl szabványos **WARC** mentéssel: az archiválandó URL-lista az
 `archive_targets` táblában él, az éjszakai háttérfeladat (APScheduler,
@@ -453,8 +458,16 @@ API-image része). A PDF-eknél oldalanként dől el a feldolgozás: a beágyazo
 szövegréteg OCR nélkül kerül át, a szkennelt oldal képpé renderelve
 (PyMuPDF) Tesseracttal olvasva — így a vegyes, részben szkennelt PDF is jól
 jár. Az eredmény ugyanabba az `archive_documents` táblába kerül (`ocr`
-státusszal, ha a Tesseract dolgozott). Az éjszakai feladat a crawl után a
-kinyerést és az OCR-t is futtatja. A végpontok `USER_MANAGE` joghoz kötöttek:
+státusszal, ha a Tesseract dolgozott).
+
+Az **NLP-feldolgozás (4.4)** a kinyert tartalmakhoz **kulcsszót, entitást és
+témát** társít: súlyozott kulcsszavak (KeyBERT, a katalógus embedding-
+modelljére építve), névelemek (huspacy magyar modell) és témák (BERTopic) —
+mind JSONB-ben. A kulcsszó+entitás dokumentumonként, idempotensen fut; a
+témamodell a teljes korpuszon illeszkedik újra minden futáskor (kis
+korpuszon kimarad), a témához nem tartozó dokumentum kívülálló marad. Az
+éjszakai menet immár: letöltés → kinyerés → OCR → NLP. A végpontok
+`USER_MANAGE` joghoz kötöttek:
 
 ```bash
 # cél felvétele, majd azonnali archív futás
@@ -475,10 +488,15 @@ curl -s "localhost:8000/archive/documents" -H "Authorization: Bearer $TOKEN"
 # a képi/PDF anyagok szövegesítése (OCR)
 curl -s -X POST localhost:8000/archive/ocr/run -H "Authorization: Bearer $TOKEN"
 # → {"scanned":2,"ocr":1,"text_layer":1,"empty":0,"missing_warc":0}
+
+# kulcsszó + entitás + téma annotálás
+curl -s -X POST localhost:8000/archive/nlp/run -H "Authorization: Bearer $TOKEN"
+# → {"scanned":3,"annotated":3,"failed":0,"corpus":12,"topics_run":true,"topics_assigned":10}
 ```
 
 Meglévő adatbázishoz az idempotens migrációk: `db/migrations/4.1_web_archive.sql`,
-`db/migrations/4.2_content_extraction.sql` és `db/migrations/4.3_ocr.sql`.
+`db/migrations/4.2_content_extraction.sql`, `db/migrations/4.3_ocr.sql` és
+`db/migrations/4.4_nlp.sql`.
 
 ## Tesztek
 
@@ -490,10 +508,10 @@ A tesztek élő adatbázis nélkül futnak (a poolt `FakePool`, a hitelesítést
 `dependency_overrides` helyettesíti). Lefedettség: security, login/RBAC, olvasók,
 katalógus, kölcsönzés, előjegyzés, késedelmi díj, MARC import, audit-napló,
 embeddingek és keresés, preferenciák és ajánló, AI/chat, tudásbázis, valamint a
-webarchívum, a tartalomkinyerés és az OCR (a letöltést `httpx.MockTransport`,
-az OCR-motort determinisztikus fake helyettesíti; a kinyerés valódi
-WARC-fixture-ből, az OCR valódi PyMuPDF-fel épített PDF-ekből fut — hálózat és
-Tesseract bináris nélkül).
+webarchívum, a tartalomkinyerés, az OCR és az NLP (a letöltést
+`httpx.MockTransport`, az OCR- és NLP-motort determinisztikus fake
+helyettesíti; a kinyerés valódi WARC-fixture-ből, az OCR valódi PyMuPDF-fel
+épített PDF-ekből fut — hálózat, Tesseract és NLP-modellek nélkül).
 
 ## Jelenlegi állapot
 
@@ -521,6 +539,7 @@ Tesseract bináris nélkül).
 - [x] 4.1 Webcrawl + WARC archiválás (`archive_targets` URL-lista, éjszakai futás + `POST /archive/run`, `warcio` WARC-mentés, `archive_captures` napló)
 - [x] 4.2 Tartalomkinyerés (`trafilatura`: fő szöveg + metaadat JSONB-ben az `archive_documents` táblában; `POST /archive/extract/run`, idempotens)
 - [x] 4.3 OCR (Tesseract `lang='hun'`: képek + szkennelt/vegyes PDF-ek kereshető szöveggé; PDF-szövegréteg OCR nélkül; `POST /archive/ocr/run`)
+- [x] 4.4 NLP-feldolgozás (KeyBERT kulcsszavak + huspacy entitások + BERTopic témák JSONB-ben; `POST /archive/nlp/run`)
 
 A teljes részfeladat-lista: `Konyvtari_rendszer_feladatlista.md`.
 
@@ -536,10 +555,11 @@ ajánlások az olvasói profilban és chat a katalógusban (3.6).
 **4. fázis — Digitális / webarchívum (folyamatban).**
 A **4.1 — Webcrawl + WARC archiválás** (ütemezett letöltés és szabványos
 WARC-mentés naplózással), a **4.2 — Tartalomkinyerés** (tiszta szöveg +
-metaadat a WARC-okból, JSONB-ben tárolva) és a **4.3 — OCR** (képek és
-szkennelt PDF-ek kereshető szöveggé Tesseracttal) kész. A további lépések:
-NLP-feldolgozás — kulcsszó, entitás, téma — (4.4), metaadat-indexelés (4.5) és
-természetes nyelvű különgyűjteményi keresőfelület (4.6).
+metaadat a WARC-okból, JSONB-ben tárolva), a **4.3 — OCR** (képek és
+szkennelt PDF-ek kereshető szöveggé Tesseracttal) és a **4.4 —
+NLP-feldolgozás** (kulcsszó, entitás és téma a tartalmakhoz) kész. A további
+lépések: metaadat-indexelés (4.5) és természetes nyelvű különgyűjteményi
+keresőfelület (4.6).
 
 A részletes, függőség-rendezett feladatlista — minden lépésnél a `függ:` és a
 `kész, ha:` feltétellel — a `Konyvtari_rendszer_feladatlista.md` fájlban található.

@@ -12,7 +12,10 @@
   letöltésekből (4.2; az éjszakai feladat a crawl után ezt is futtatja).
 - ``POST /archive/ocr/run`` — képi/PDF anyagok szövegesítése Tesseracttal
   (4.3; hiányzó Tesseract → 503).
-- ``GET /archive/documents`` (+ ``/{id}``) — a kinyert szövegek + metaadat.
+- ``POST /archive/nlp/run`` — kulcsszó + entitás + téma annotálás (4.4;
+  hiányzó modell → 503).
+- ``GET /archive/documents`` (+ ``/{id}``) — a kinyert szövegek + metaadat
+  és NLP-annotációk.
 
 Minden végpont ``USER_MANAGE``: az archívum rendszer-infrastruktúra (mint a
 tudásbázis-kezelés), nem katalógusadat — az olvasói irány a 4.6 keresőfelület.
@@ -28,6 +31,7 @@ from pydantic import BaseModel, Field, HttpUrl
 from archive import run_archive
 from audit import (
     ARCHIVE_EXTRACT_RUN,
+    ARCHIVE_NLP_RUN,
     ARCHIVE_OCR_RUN,
     ARCHIVE_RUN,
     ARCHIVE_TARGET_CREATE,
@@ -39,6 +43,7 @@ from audit import (
 from db import get_pool
 from deps import require_permission
 from extract import run_extraction
+from nlp import NLPEngine, NLPUnavailableError, get_nlp, run_nlp
 from ocr import OCRUnavailableError, run_ocr
 
 router = APIRouter(prefix="/archive", tags=["archive"])
@@ -102,6 +107,15 @@ class OCRRunResult(BaseModel):
     missing_warc: int
 
 
+class NLPRunResult(BaseModel):
+    scanned: int
+    annotated: int
+    failed: int
+    corpus: int
+    topics_run: bool
+    topics_assigned: int
+
+
 class DocumentSummary(BaseModel):
     """Egy kinyert dokumentum összegzése (szövegtörzs nélkül)."""
 
@@ -115,10 +129,13 @@ class DocumentSummary(BaseModel):
 
 
 class DocumentResponse(DocumentSummary):
-    """Teljes kinyert dokumentum: tiszta szöveg + trafilatura-metaadat."""
+    """Teljes kinyert dokumentum: tiszta szöveg + metaadat + NLP-annotációk."""
 
     text: str | None
     metadata: dict | None
+    keywords: list[dict] | None
+    entities: list[dict] | None
+    topic: dict | None
 
 
 def _target_to_response(row) -> TargetResponse:
@@ -393,6 +410,34 @@ async def run_ocr_pass(
     return result
 
 
+@router.post(
+    "/nlp/run",
+    response_model=NLPRunResult,
+)
+async def run_nlp_pass(
+    user: dict = Depends(require_permission("USER_MANAGE")),
+    pool: asyncpg.Pool = Depends(get_pool),
+    engine: NLPEngine = Depends(get_nlp),
+):
+    """Kulcsszó + entitás + téma annotálás (4.4; az éjszakai feladat az OCR
+    után ezt is futtatja). A kulcsszó+entitás dokumentumonként idempotens; a
+    témamodell a teljes korpuszon illeszkedik újra (küszöb alatt kimarad)."""
+    try:
+        result = await run_nlp(pool, engine=engine)
+    except NLPUnavailableError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Az NLP-feldolgozás átmenetileg nem elérhető (modell hiányzik).",
+        )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=ARCHIVE_NLP_RUN,
+        details=result,
+    )
+    return result
+
+
 @router.get(
     "/documents",
     response_model=list[DocumentSummary],
@@ -435,10 +480,12 @@ async def get_document(
     document_id: UUID,
     pool: asyncpg.Pool = Depends(get_pool),
 ):
-    """Egy kinyert dokumentum teljes tartalma: tiszta szöveg + metaadat."""
+    """Egy kinyert dokumentum teljes tartalma: tiszta szöveg + metaadat +
+    NLP-annotációk (kulcsszavak, entitások, téma — 4.4)."""
     row = await pool.fetchrow(
         """
         SELECT id, capture_id, url, title, status, text, metadata,
+               keywords, entities, topic,
                coalesce(length(text), 0) AS text_chars, extracted_at
         FROM archive_documents
         WHERE id = $1
@@ -449,9 +496,15 @@ async def get_document(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail="A dokumentum nem található."
         )
-    metadata = row["metadata"]
+
+    def _jsonb(value):
+        return json.loads(value) if isinstance(value, str) else value
+
     return DocumentResponse(
         **_document_fields(row),
         text=row["text"],
-        metadata=json.loads(metadata) if isinstance(metadata, str) else metadata,
+        metadata=_jsonb(row["metadata"]),
+        keywords=_jsonb(row["keywords"]),
+        entities=_jsonb(row["entities"]),
+        topic=_jsonb(row["topic"]),
     )

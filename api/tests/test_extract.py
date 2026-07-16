@@ -252,6 +252,10 @@ def test_get_document_full_content(app, client, use_pool):
         **DOC_ROW,
         "text": "Próba cikk\nEz az első bekezdés…",
         "metadata": json.dumps({"author": "Kovács Anna", "language": "hu"}),
+        # NLP-annotációk (4.4) — még nem futott: NULL oszlopok.
+        "keywords": None,
+        "entities": None,
+        "topic": None,
     }
     use_pool(lambda q, a: full if "FROM archive_documents" in q else None)
     resp = client.get(f"/archive/documents/{DOC_ID}")

@@ -290,7 +290,20 @@ hiánya viszont konfigurációs hiba: a futás átírt sor nélkül szakad meg �
 végponton 503 —, és az érintett dokumentumok később újra sorra kerülnek;
 futtatás a `POST /archive/ocr/run` végponton, az éjszakai feladat a kinyerés
 után ezt is futtatja; idempotens migráció a `db/migrations/4.3_ocr.sql`
-alatt).
+alatt). A **4.4 — NLP-feldolgozás** is kész (a kinyert tartalmakhoz kulcsszó,
+entitás és téma társul az `archive_documents` JSONB oszlopaiban: súlyozott
+kulcsszavak KeyBERT-tel — a 2.3-as többnyelvű embedding-modellre építve —,
+névelemek a huspacy magyar modelljével — `hu_core_news_md`, az API-image
+része —, témák BERTopic-kal; a kulcsszó+entitás dokumentumonként idempotens
+menet — `nlp_at` jelzővel, egy rossz dokumentum csak naplózódik és később
+újra próbálkozik —, a téma viszont korpusz-szintű: a témamodell minden
+futáskor a teljes szövegállományon illeszkedik újra fix seeddel, kis
+korpuszhoz igazított UMAP/HDBSCAN paraméterekkel, a `NLP_TOPIC_MIN_DOCS`
+küszöb alatt kimarad, a kívülálló dokumentum témája NULL; a hiányzó modell
+503, átírt sor nélkül; futtatás a `POST /archive/nlp/run` végponton, az
+éjszakai menet immár letöltés → kinyerés → OCR → NLP; az annotációk a
+`GET /archive/documents/{id}` válaszában; idempotens migráció a
+`db/migrations/4.4_nlp.sql` alatt).
 
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve

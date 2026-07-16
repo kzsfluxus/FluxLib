@@ -275,6 +275,23 @@ CREATE TABLE archive_documents (
 CREATE INDEX idx_archive_documents_status ON archive_documents(status);
 
 -- ------------------------------------------------------------
+-- NLP-feldolgozás (4.4)
+-- A kinyert szövegekhez társított annotációk, JSONB-ben:
+--   keywords — súlyozott kulcsszavak (KeyBERT): [{"keyword", "score"}, …]
+--   entities — névelem-annotációk (huspacy NER): [{"text", "label"}, …]
+--   topic    — BERTopic-téma: {"id", "label", "words"} (NULL = kívülálló)
+-- Az nlp_at a dokumentumonkénti (kulcsszó+entitás) menet jelzője — az
+-- újrafuttatás idempotens. A téma korpusz-szintű: a témamodell minden
+-- futáskor a teljes szövegállományon illeszkedik újra, és az összes
+-- dokumentum topic mezőjét frissíti (a témák a korpusszal együtt változnak).
+-- ------------------------------------------------------------
+ALTER TABLE archive_documents
+    ADD COLUMN keywords JSONB,
+    ADD COLUMN entities JSONB,
+    ADD COLUMN topic    JSONB,
+    ADD COLUMN nlp_at   TIMESTAMPTZ;
+
+-- ------------------------------------------------------------
 -- Audit-napló (lényeges műveletek)
 -- ------------------------------------------------------------
 CREATE TABLE audit_log (

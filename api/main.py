@@ -5,7 +5,7 @@
 1.4–1.6 — olvasó / katalógus / kölcsönzés modulok.
 1.7 — éjszakai késedelmi-díj háttérfeladat (APScheduler).
 1.10 — audit-napló (lényeges műveletek naplózása + ``GET /audit``).
-4.1–4.3 — éjszakai webarchívum-futás (letöltés + WARC + kinyerés + OCR).
+4.1–4.4 — éjszakai webarchívum-futás (letöltés + WARC + kinyerés + OCR + NLP).
 """
 
 import logging
@@ -20,6 +20,7 @@ from archive import run_archive
 from db import create_pool
 from extract import run_extraction
 from fees import apply_overdue_fees
+from nlp import NLPUnavailableError, run_nlp
 from ocr import OCRUnavailableError, run_ocr
 from routers import (
     ai,
@@ -48,16 +49,21 @@ ARCHIVE_CRAWL_HOUR = int(os.environ.get("ARCHIVE_CRAWL_HOUR", "3"))
 
 async def nightly_web_archive(pool) -> None:
     """Éjszakai archív menet: letöltés + WARC-mentés (4.1), a friss letöltések
-    tartalomkinyerése (4.2), majd a képi/PDF anyagok OCR-je (4.3). Minden
-    lépés a maradékot is felszedi (pl. egy korábbi félbeszakadt futásból) —
-    idempotens. A hiányzó Tesseract nem dönti be a menetet: az érintett
-    dokumentumok a következő futáskor újra sorra kerülnek."""
+    tartalomkinyerése (4.2), a képi/PDF anyagok OCR-je (4.3), végül a
+    kulcsszó/entitás/téma annotálás (4.4). Minden lépés a maradékot is
+    felszedi (pl. egy korábbi félbeszakadt futásból) — idempotens. A hiányzó
+    Tesseract/NLP-modell nem dönti be a menetet: az érintett dokumentumok a
+    következő futáskor újra sorra kerülnek."""
     await run_archive(pool)
     await run_extraction(pool)
     try:
         await run_ocr(pool)
     except OCRUnavailableError as exc:
         logging.getLogger("ocr").warning("OCR kihagyva: %s", exc)
+    try:
+        await run_nlp(pool)
+    except NLPUnavailableError as exc:
+        logging.getLogger("nlp").warning("NLP kihagyva: %s", exc)
 
 
 async def bootstrap_admin(pool) -> None:

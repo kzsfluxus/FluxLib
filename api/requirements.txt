@@ -15,6 +15,9 @@ lxml_html_clean==0.4.5   # a trafilatura (justext) lxml.html.clean igénye (4.2)
 pytesseract==0.3.13      # Tesseract OCR-kliens (4.3; a bináris a Dockerfile-ból jön)
 PyMuPDF==1.28.0          # PDF szövegréteg-kinyerés + oldal-renderelés OCR-hez (4.3)
 Pillow==12.3.0           # képbetöltés a pytesseract-hoz (4.3)
+keybert==0.9.0           # súlyozott kulcsszavak a 2.3-as embedding-modellel (4.4)
+bertopic==0.17.4         # témamodellezés (UMAP + HDBSCAN, 4.4)
+huspacy==0.12.1          # magyar spaCy NER (4.4; a modell a Dockerfile-ból jön)
 # Tesztek (1.3): a require_permission és a login lefedése
 pytest==8.2.2
 pytest-asyncio==0.23.7

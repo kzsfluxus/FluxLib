@@ -13,6 +13,10 @@ RUN apt-get update \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
+# NLP (4.4): a huspacy magyar spaCy-modell az image részévé válik (futásidőben
+# nem pip-elhető). Heads-up: ~100+ MB — az image tovább hízik (a torch mellett).
+RUN python -c "import huspacy; huspacy.download('hu_core_news_md')"
+
 COPY . .
 
 EXPOSE 8000
