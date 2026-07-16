@@ -6,6 +6,7 @@
     "catalog": "Catalog",
     "patrons": "Patrons",
     "loans": "Loans",
+    "archive": "Special collections",
     "holds": "Holds",
     "account": "My account",
     "login": "Sign in",
@@ -72,6 +73,25 @@
     "sources": "Sources",
     "unavailable": "The assistant is currently unavailable. Please try again later.",
     "error": "Something went wrong. Please try again."
+  },
+  "archive": {
+    "heading": "Special collections",
+    "intro": "Search the web archive in natural language — semantic search finds documents by meaning, not just keywords.",
+    "placeholder": "Describe what you are looking for…",
+    "textMode": "Full text",
+    "score": "Similarity",
+    "archivedAt": "Archived",
+    "openOriginal": "Open original",
+    "keywords": "Keywords",
+    "entities": "Named entities",
+    "topic": "Topic",
+    "dublinCore": "Dublin Core metadata",
+    "fullText": "Extracted text",
+    "unavailable": "Semantic search is currently unavailable. Please try again later."
+  },
+  "archiveStatus": {
+    "extracted": "Extracted text",
+    "ocr": "OCR"
   },
   "copyStatus": {
     "available": "Available",

@@ -21,8 +21,10 @@
   keresés az archívumban (4.5), a katalógus-keresés mintájára.
 
 A kezelő végpontok ``USER_MANAGE``-hez kötöttek (az archívum rendszer-
-infrastruktúra, mint a tudásbázis-kezelés); a keresés ``CATALOG_READ`` — az
-olvasói/kutatói irány, amelyre a 4.6 keresőfelület épül.
+infrastruktúra, mint a tudásbázis-kezelés); a keresés és a dokumentum-nézet
+(``/documents/{id}``) ``CATALOG_READ`` — az olvasói/kutatói irány, amelyre a
+4.6 keresőfelület épül. A dokumentum-lista admin-nézet marad
+(``USER_MANAGE``): a pipeline állapotát mutatja, kimenetel-státuszokkal.
 """
 
 import json
@@ -627,14 +629,15 @@ async def list_documents(
 @router.get(
     "/documents/{document_id}",
     response_model=DocumentResponse,
-    dependencies=[Depends(require_permission("USER_MANAGE"))],
+    dependencies=[Depends(require_permission("CATALOG_READ"))],
 )
 async def get_document(
     document_id: UUID,
     pool: asyncpg.Pool = Depends(get_pool),
 ):
     """Egy kinyert dokumentum teljes tartalma: tiszta szöveg + metaadat +
-    NLP-annotációk (kulcsszavak, entitások, téma — 4.4)."""
+    NLP-annotációk (kulcsszavak, entitások, téma — 4.4). ``CATALOG_READ``,
+    mint a keresés: a 4.6 kutatói felület a találatból ide navigál."""
     row = await pool.fetchrow(
         """
         SELECT id, capture_id, url, title, status, text, metadata,

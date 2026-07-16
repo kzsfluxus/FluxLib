@@ -10,6 +10,7 @@ const links = [
   { name: 'catalog', key: 'nav.catalog' },
   { name: 'patrons', key: 'nav.patrons' },
   { name: 'circulation', key: 'nav.loans' },
+  { name: 'archive', key: 'nav.archive' },
 ]
 
 function logout() {

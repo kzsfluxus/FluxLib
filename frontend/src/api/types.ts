@@ -99,6 +99,50 @@ export interface ChatResponse {
   grounded: boolean
 }
 
+// Webarchívum-keresés (4.5/4.6): találat rangsorral vagy hasonlósági score-ral.
+export interface ArchiveSearchHit {
+  id: string
+  url: string
+  title: string | null
+  status: 'extracted' | 'ocr'
+  rank?: number
+  score?: number
+  extracted_at: string
+}
+
+// Archivált dokumentum a NLP-annotációkkal és Dublin Core-ral (4.2–4.5).
+export interface ArchiveKeyword {
+  keyword: string
+  score: number
+}
+
+export interface ArchiveEntity {
+  text: string
+  label: string
+}
+
+export interface ArchiveTopic {
+  id: number
+  label: string
+  words: string[]
+}
+
+export interface ArchiveDocument {
+  id: string
+  capture_id: number
+  url: string
+  title: string | null
+  status: string
+  text_chars: number
+  extracted_at: string
+  text: string | null
+  metadata: Record<string, unknown> | null
+  keywords: ArchiveKeyword[] | null
+  entities: ArchiveEntity[] | null
+  topic: ArchiveTopic | null
+  dublin_core: Record<string, string[]> | null
+}
+
 export interface Loan {
   id: string
   book_instance_id: string

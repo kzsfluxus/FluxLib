@@ -6,6 +6,7 @@
     "catalog": "Katalógus",
     "patrons": "Olvasók",
     "loans": "Kölcsönzések",
+    "archive": "Különgyűjtemény",
     "holds": "Előjegyzések",
     "account": "Saját fiók",
     "login": "Bejelentkezés",
@@ -72,6 +73,25 @@
     "sources": "Források",
     "unavailable": "Az asszisztens jelenleg nem elérhető. Próbáld újra később!",
     "error": "Hiba történt. Próbáld újra!"
+  },
+  "archive": {
+    "heading": "Különgyűjtemény",
+    "intro": "Keress a webarchívumban természetes nyelven — a szemantikus keresés jelentés szerint talál, nem csak kulcsszóra.",
+    "placeholder": "Írd le, mit keresel…",
+    "textMode": "Teljes szöveg",
+    "score": "Hasonlóság",
+    "archivedAt": "Archiválva",
+    "openOriginal": "Eredeti megnyitása",
+    "keywords": "Kulcsszavak",
+    "entities": "Névelemek",
+    "topic": "Téma",
+    "dublinCore": "Dublin Core metaadatok",
+    "fullText": "Kinyert szöveg",
+    "unavailable": "A szemantikus keresés jelenleg nem elérhető. Próbáld újra később!"
+  },
+  "archiveStatus": {
+    "extracted": "Kinyert szöveg",
+    "ocr": "OCR"
   },
   "copyStatus": {
     "available": "Elérhető",

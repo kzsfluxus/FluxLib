@@ -29,7 +29,7 @@
   - [Webes frontend (1.9)](#webes-frontend-19)
   - [Audit-napló + telepítés-ellenőrzés (1.10)](#audit-napló--telepítés-ellenőrzés-110)
   - [Keresés (2.1–2.5)](#keresés-2125)
-  - [Webarchívum (4.1–4.5)](#webarchívum-4145)
+  - [Webarchívum (4.1–4.6)](#webarchívum-4146)
 - [Tesztek](#tesztek)
 - [Jelenlegi állapot](#jelenlegi-állapot)
 - [A fejlesztés következő lépései](#a-fejlesztés-következő-lépései)
@@ -190,12 +190,12 @@ scripts/
 frontend/                  # Vue 3 + Vite + TypeScript + Tailwind SPA (1.9)
   i18n/locales/            # en/hu/fr/de fordítások (igazságforrás; check_keys.py ellenőrzi a paritást)
   src/
-    api/                   # fetch kliens (/api prefix + JWT) + típusok + kölcsönzési segédfüggvények
+    api/                   # fetch kliens (/api prefix + JWT) + típusok + kölcsönzési + ai (3.6) + archive (4.6) segédfüggvények
     stores/auth.ts         # pinia: token + aktuális felhasználó
     i18n.ts                # vue-i18n beállítás (../i18n/locales/*, en fallback, localStorage)
     router.ts              # vue-router + auth guard
-    views/                 # Login, Catalog(+record), Patrons(+detail), Circulation
-    components/            # AppHeader, LanguageSwitcher, StatusBadge, ActiveLoansTable
+    views/                 # Login, Catalog(+record), Patrons(+detail), Circulation, Archive(+document) (4.6)
+    components/            # AppHeader, LanguageSwitcher, StatusBadge, ActiveLoansTable, ChatPanel (3.6)
   Dockerfile, nginx.conf   # build → nginx szolgálja a dist-et, /api → api:8000 proxy
 docker-compose.yml         # db + api + web + ollama; archive_data kötet a WARC-oknak (4.1)
 .env.example               # DB_PASSWORD, JWT_SECRET, BOOTSTRAP_ADMIN_*, OVERDUE_FEE_*, EMBEDDING_MODEL, PREFERENCE_HALF_LIFE_DAYS, OLLAMA_*, KNOWLEDGE_CHUNK_CHARS, RAG_*, ARCHIVE_*
@@ -433,7 +433,7 @@ ponton tér el érdemben:
 >   locally; queries and catalogue content never leave the system, with no
 >   external API calls.
 
-### Webarchívum (4.1–4.5)
+### Webarchívum (4.1–4.6)
 
 Ütemezett webcrawl szabványos **WARC** mentéssel: az archiválandó URL-lista az
 `archive_targets` táblában él, az éjszakai háttérfeladat (APScheduler,
@@ -478,7 +478,20 @@ teljes szöveges kereséshez generált, súlyozott `search_vector` készül
 újraindexelődik. Keresés: `GET /archive/search` (FTS, rangsorral) és
 `GET /archive/search/semantic` (koszinusz-score) — `CATALOG_READ` joggal, a
 4.6 kutatói felület ezekre épül. Az éjszakai menet immár: letöltés → kinyerés
-→ OCR → NLP → indexelés. A kezelő végpontok `USER_MANAGE` joghoz kötöttek:
+→ OCR → NLP → indexelés.
+
+A **különgyűjteményi keresőfelület (4.6)** a webes felület `/archive`
+útvonalán teszi az archívumot a kutató számára kereshetővé, **természetes
+nyelven**: az alapmód a szemantikus keresés (a kérdést/leírást a rendszer a
+katalóguséval azonos vektortérben értelmezi), a teljes szöveges mód
+kiegészítő kapcsoló. A találatok hasonlósági százalékkal jelennek meg; ha az
+embedding-modell nem elérhető (503), a felület barátságos jelzést ad, nem
+hibát. A dokumentum-nézet (`/archive/:id`) a kinyert szöveget a pipeline
+összes hozzá társított metaadatával mutatja: kulcsszó- és téma-címkék,
+névelemek, Dublin Core táblázat és link az eredeti URL-re. Ehhez a keresés
+mellett a `GET /archive/documents/{id}` dokumentum-nézet is `CATALOG_READ`
+joggal érhető el; a kezelő végpontok (cél-CRUD, futtatások, napló,
+dokumentum-lista) `USER_MANAGE` joghoz kötöttek:
 
 ```bash
 # cél felvétele, majd azonnali archív futás
@@ -559,6 +572,7 @@ nélkül).
 - [x] 4.3 OCR (Tesseract `lang='hun'`: képek + szkennelt/vegyes PDF-ek kereshető szöveggé; PDF-szövegréteg OCR nélkül; `POST /archive/ocr/run`)
 - [x] 4.4 NLP-feldolgozás (KeyBERT kulcsszavak + huspacy entitások + BERTopic témák JSONB-ben; `POST /archive/nlp/run`)
 - [x] 4.5 Metaadat + indexelés (AI-metaadat → Dublin Core JSONB; embedding a katalógus vektorterébe + FTS `search_vector`; `GET /archive/search` + `/semantic`)
+- [x] 4.6 Különgyűjteményi keresőfelület (`/archive`: természetes nyelvű, szemantikus keresés + dokumentum-nézet a teljes AI-metaadattal; **4. fázis lezárva**)
 
 A teljes részfeladat-lista: `Konyvtari_rendszer_feladatlista.md`.
 
@@ -571,15 +585,17 @@ ajánló (3.2), helyi LLM integráció Ollamával (3.3), RAG tudásbázis (3.4),
 forrásmegjelöléssel válaszoló RAG-chatbot (3.5), valamint mindezek felülete:
 ajánlások az olvasói profilban és chat a katalógusban (3.6).
 
-**4. fázis — Digitális / webarchívum (folyamatban).**
+**4. fázis — Digitális / webarchívum (lezárva).**
 A **4.1 — Webcrawl + WARC archiválás** (ütemezett letöltés és szabványos
 WARC-mentés naplózással), a **4.2 — Tartalomkinyerés** (tiszta szöveg +
 metaadat a WARC-okból, JSONB-ben tárolva), a **4.3 — OCR** (képek és
 szkennelt PDF-ek kereshető szöveggé Tesseracttal), a **4.4 —
-NLP-feldolgozás** (kulcsszó, entitás és téma a tartalmakhoz) és a **4.5 —
+NLP-feldolgozás** (kulcsszó, entitás és téma a tartalmakhoz), a **4.5 —
 Metaadat + indexelés** (Dublin Core + embedding: az archívum ugyanúgy
-kereshető, mint a katalógus) kész. A hátralévő lépés: természetes nyelvű
-különgyűjteményi keresőfelület (4.6).
+kereshető, mint a katalógus) és a **4.6 — Különgyűjteményi keresőfelület**
+(természetes nyelvű, szemantikus keresés az archívumban, dokumentum-nézettel)
+is kész. **Ezzel a teljes feladatlista elkészült** — a további fejlesztés új,
+valós igényekből indulhat.
 
 A részletes, függőség-rendezett feladatlista — minden lépésnél a `függ:` és a
 `kész, ha:` feltétellel — a `Konyvtari_rendszer_feladatlista.md` fájlban található.

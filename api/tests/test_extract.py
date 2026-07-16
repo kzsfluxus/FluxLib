@@ -246,8 +246,16 @@ def test_list_documents_summary_without_text(app, client, use_pool):
     assert "text" not in body[0]
 
 
+def test_list_documents_forbidden_without_user_manage(app, client):
+    # A lista admin-nézet (pipeline-állapot) — CATALOG_READ nem elég.
+    _override_user(app, {"CATALOG_READ"})
+    resp = client.get("/archive/documents")
+    assert resp.status_code == 403
+
+
 def test_get_document_full_content(app, client, use_pool):
-    _override_user(app, {"USER_MANAGE"})
+    # A dokumentum-nézet a 4.6 kutatói irány: CATALOG_READ elég hozzá.
+    _override_user(app, {"CATALOG_READ"})
     full = {
         **DOC_ROW,
         "text": "Próba cikk\nEz az első bekezdés…",
@@ -267,7 +275,7 @@ def test_get_document_full_content(app, client, use_pool):
 
 
 def test_get_missing_document_404(app, client, use_pool):
-    _override_user(app, {"USER_MANAGE"})
+    _override_user(app, {"CATALOG_READ"})
     use_pool(lambda q, a: None)
     resp = client.get(f"/archive/documents/{DOC_ID}")
     assert resp.status_code == 404

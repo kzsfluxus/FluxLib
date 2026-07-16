@@ -202,7 +202,7 @@ def test_nlp_run_missing_model_503(app, client, use_pool):
 # --- GET /archive/documents/{id} — annotációk a válaszban ------------------------
 
 def test_get_document_includes_annotations(app, client, use_pool):
-    _override_user(app, {"USER_MANAGE"})
+    _override_user(app, {"CATALOG_READ"})
     row = {
         "id": DOC_ID,
         "capture_id": 7,

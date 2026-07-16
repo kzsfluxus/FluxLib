@@ -36,6 +36,16 @@ const router = createRouter({
       name: 'circulation',
       component: () => import('@/views/CirculationView.vue'),
     },
+    {
+      path: '/archive',
+      name: 'archive',
+      component: () => import('@/views/ArchiveView.vue'),
+    },
+    {
+      path: '/archive/:id',
+      name: 'archiveDocument',
+      component: () => import('@/views/ArchiveDocumentView.vue'),
+    },
   ],
 })
 

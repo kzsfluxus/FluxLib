@@ -6,6 +6,7 @@
     "catalog": "Catalogue",
     "patrons": "Lecteurs",
     "loans": "Prêts",
+    "archive": "Collections spéciales",
     "holds": "Réservations",
     "account": "Mon compte",
     "login": "Se connecter",
@@ -72,6 +73,25 @@
     "sources": "Sources",
     "unavailable": "L'assistant est actuellement indisponible. Réessayez plus tard.",
     "error": "Une erreur est survenue. Veuillez réessayer."
+  },
+  "archive": {
+    "heading": "Collections spéciales",
+    "intro": "Recherchez dans les archives web en langage naturel — la recherche sémantique trouve les documents par leur sens, pas seulement par mots-clés.",
+    "placeholder": "Décrivez ce que vous cherchez…",
+    "textMode": "Texte intégral",
+    "score": "Similarité",
+    "archivedAt": "Archivé",
+    "openOriginal": "Ouvrir l'original",
+    "keywords": "Mots-clés",
+    "entities": "Entités nommées",
+    "topic": "Thème",
+    "dublinCore": "Métadonnées Dublin Core",
+    "fullText": "Texte extrait",
+    "unavailable": "La recherche sémantique est momentanément indisponible. Veuillez réessayer plus tard."
+  },
+  "archiveStatus": {
+    "extracted": "Texte extrait",
+    "ocr": "ROC"
   },
   "copyStatus": {
     "available": "Disponible",

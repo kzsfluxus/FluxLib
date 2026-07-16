@@ -6,6 +6,7 @@
     "catalog": "Katalog",
     "patrons": "Benutzer",
     "loans": "Ausleihen",
+    "archive": "Sondersammlungen",
     "holds": "Vormerkungen",
     "account": "Mein Konto",
     "login": "Anmelden",
@@ -72,6 +73,25 @@
     "sources": "Quellen",
     "unavailable": "Der Assistent ist derzeit nicht verfügbar. Bitte versuchen Sie es später erneut.",
     "error": "Ein Fehler ist aufgetreten. Bitte erneut versuchen."
+  },
+  "archive": {
+    "heading": "Sondersammlungen",
+    "intro": "Durchsuchen Sie das Webarchiv in natürlicher Sprache — die semantische Suche findet Dokumente nach Bedeutung, nicht nur nach Stichwörtern.",
+    "placeholder": "Beschreiben Sie, was Sie suchen…",
+    "textMode": "Volltext",
+    "score": "Ähnlichkeit",
+    "archivedAt": "Archiviert",
+    "openOriginal": "Original öffnen",
+    "keywords": "Schlagwörter",
+    "entities": "Benannte Entitäten",
+    "topic": "Thema",
+    "dublinCore": "Dublin-Core-Metadaten",
+    "fullText": "Extrahierter Text",
+    "unavailable": "Die semantische Suche ist derzeit nicht verfügbar. Bitte versuchen Sie es später erneut."
+  },
+  "archiveStatus": {
+    "extracted": "Extrahierter Text",
+    "ocr": "OCR"
   },
   "copyStatus": {
     "available": "Verfügbar",

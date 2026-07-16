@@ -320,6 +320,19 @@ rangsorral — és a `GET /archive/search/semantic` — koszinusz-score —
 végpontokon, `CATALOG_READ` joggal; idempotens migráció a
 `db/migrations/4.5_archive_index.sql` alatt).
 
+Ezzel a **4. fázis lezárult**: a **4.6 — Különgyűjteményi keresőfelület** is
+kész (a webes felület `/archive` útvonalán a kutató **természetes nyelven,
+szemantikusan** keres az archívumban — az alapmód a szemantikus, a teljes
+szöveges mód kiegészítő; a találatok hasonlósági százalékkal, az
+embedding-modell kiesése barátságos jelzéssel — nem hibaként — jelenik meg; a
+dokumentum-nézet a kinyert szöveget a pipeline összes hozzá társított
+metaadatával mutatja: kulcsszó- és téma-címkék, névelemek, Dublin Core
+táblázat, link az eredeti URL-re; a `GET /archive/documents/{id}` a
+keresésekkel azonos `CATALOG_READ` jogra került, hogy a kutató a találatot
+meg is nyithassa — a dokumentum-lista admin-nézet marad `USER_MANAGE`
+joggal; i18n kulcsok en/hu/fr/de nyelven, kulcs-paritás ellenőrizve).
+**A teljes feladatlista elkészült.**
+
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve
 a `frontend/i18n/locales/` alatt.
