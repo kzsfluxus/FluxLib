@@ -10,6 +10,8 @@
 - ``GET /archive/captures`` — a letöltések naplója, szűrhetően.
 - ``POST /archive/extract/run`` — tartalomkinyerés a még feldolgozatlan
   letöltésekből (4.2; az éjszakai feladat a crawl után ezt is futtatja).
+- ``POST /archive/ocr/run`` — képi/PDF anyagok szövegesítése Tesseracttal
+  (4.3; hiányzó Tesseract → 503).
 - ``GET /archive/documents`` (+ ``/{id}``) — a kinyert szövegek + metaadat.
 
 Minden végpont ``USER_MANAGE``: az archívum rendszer-infrastruktúra (mint a
@@ -26,6 +28,7 @@ from pydantic import BaseModel, Field, HttpUrl
 from archive import run_archive
 from audit import (
     ARCHIVE_EXTRACT_RUN,
+    ARCHIVE_OCR_RUN,
     ARCHIVE_RUN,
     ARCHIVE_TARGET_CREATE,
     ARCHIVE_TARGET_DELETE,
@@ -36,6 +39,7 @@ from audit import (
 from db import get_pool
 from deps import require_permission
 from extract import run_extraction
+from ocr import OCRUnavailableError, run_ocr
 
 router = APIRouter(prefix="/archive", tags=["archive"])
 
@@ -87,6 +91,14 @@ class ExtractionRunResult(BaseModel):
     extracted: int
     empty: int
     unsupported: int
+    missing_warc: int
+
+
+class OCRRunResult(BaseModel):
+    scanned: int
+    ocr: int
+    text_layer: int
+    empty: int
     missing_warc: int
 
 
@@ -348,6 +360,34 @@ async def run_extract(
         pool,
         actor_user_id=user["id"],
         action=ARCHIVE_EXTRACT_RUN,
+        details=result,
+    )
+    return result
+
+
+@router.post(
+    "/ocr/run",
+    response_model=OCRRunResult,
+)
+async def run_ocr_pass(
+    user: dict = Depends(require_permission("USER_MANAGE")),
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """A képi/PDF anyagok szövegesítése Tesseracttal (4.3; az éjszakai feladat
+    a kinyerés után ezt is futtatja). A PDF-szövegréteg OCR nélkül kerül át
+    (``text_layer``); a szkennelt oldal/kép Tesseracttal (``ocr``). Idempotens:
+    csak a képi/PDF ``unsupported`` dokumentumok kerülnek sorra."""
+    try:
+        result = await run_ocr(pool)
+    except OCRUnavailableError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Az OCR átmenetileg nem elérhető (Tesseract hiányzik).",
+        )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=ARCHIVE_OCR_RUN,
         details=result,
     )
     return result

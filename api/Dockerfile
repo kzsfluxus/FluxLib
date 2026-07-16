@@ -2,6 +2,13 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
+# OCR (4.3): Tesseract bináris + magyar nyelvi csomag. Az API nélküle is
+# elindul (az OCR-végpont 503-mal jelzi a hiányát), de a képi anyagok
+# szövegesítéséhez kell.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-hun \
+    && rm -rf /var/lib/apt/lists/*
+
 # Függőségek külön rétegben — gyorsabb újraépítés kódváltozáskor.
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt

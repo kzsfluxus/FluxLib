@@ -250,13 +250,15 @@ CREATE INDEX idx_archive_captures_target ON archive_captures(target_id, captured
 CREATE INDEX idx_archive_captures_time   ON archive_captures(captured_at DESC);
 
 -- ------------------------------------------------------------
--- Tartalomkinyerés (4.2)
+-- Tartalomkinyerés (4.2) + OCR (4.3)
 -- A WARC-okból kinyert fő szöveg + metaadat (trafilatura), JSONB-ben —
 -- egy sor letöltésenként (UNIQUE capture_id → az újrafuttatás idempotens).
--- A státusz a kimenetelt rögzíti: 'extracted' (van szöveg), 'empty' (nincs
--- kinyerhető tartalom), 'unsupported' (nem HTML) — így az újrafuttatás nem
--- dolgozza fel őket újra. A WARC marad az igazságforrás: a kinyerés bármikor
--- megismételhető (a sor törlése után) jobb kinyerővel is.
+-- A státusz a kimenetelt rögzíti: 'extracted' (van szöveg — HTML-ből vagy
+-- PDF-szövegrétegből), 'ocr' (Tesseracttal olvasott képi/szkennelt anyag,
+-- 4.3), 'empty' (nincs kinyerhető tartalom), 'unsupported' (se HTML, se
+-- OCR-ezhető) — így az újrafuttatás nem dolgozza fel őket újra. A WARC marad
+-- az igazságforrás: a kinyerés bármikor megismételhető (a sor törlése után)
+-- jobb kinyerővel is.
 -- ------------------------------------------------------------
 CREATE TABLE archive_documents (
     id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -264,9 +266,9 @@ CREATE TABLE archive_documents (
     url          TEXT NOT NULL,
     title        TEXT,
     text         TEXT,          -- tiszta fő szöveg (navigáció/lábléc nélkül)
-    metadata     JSONB,         -- trafilatura metaadat (author, date, language, …)
+    metadata     JSONB,         -- trafilatura/OCR metaadat (author, date, ocr_pages, …)
     status       VARCHAR(20) NOT NULL
-        CHECK (status IN ('extracted', 'empty', 'unsupported')),
+        CHECK (status IN ('extracted', 'ocr', 'empty', 'unsupported')),
     extracted_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 

@@ -35,6 +35,8 @@ services:
       ARCHIVE_DIR: /data/archive
       ARCHIVE_CRAWL_HOUR: ${ARCHIVE_CRAWL_HOUR:-3}
       ARCHIVE_FETCH_TIMEOUT_SECONDS: ${ARCHIVE_FETCH_TIMEOUT_SECONDS:-30}
+      OCR_LANGS: ${OCR_LANGS:-hun}
+      OCR_PDF_MAX_PAGES: ${OCR_PDF_MAX_PAGES:-25}
     ports:
       - "8000:8000"
     volumes:

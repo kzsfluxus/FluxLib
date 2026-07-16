@@ -278,7 +278,19 @@ letöltésenként egy sor készül `extracted`/`empty`/`unsupported` kimenetelle
 után az érintett letöltések újra sorra kerülnek; az éjszakai feladat a crawl
 után a kinyerést is futtatja, kézi indítás a `POST /archive/extract/run`
 végponton, böngészés a `GET /archive/documents` (+`/{id}`) végpontokon;
-idempotens migráció a `db/migrations/4.2_content_extraction.sql` alatt).
+idempotens migráció a `db/migrations/4.2_content_extraction.sql` alatt). A
+**4.3 — OCR** is kész (az `ocr.py` a 4.2 által `unsupported`-nak hagyott
+képi és PDF letöltéseket alakítja kereshető szöveggé Tesseracttal,
+`lang='hun'` — a bináris és a magyar nyelvi csomag az API-image része; a
+PDF-eknél oldalanként dől el: a beágyazott szövegréteg OCR nélkül kerül át
+— `extracted` —, a szkennelt oldal PyMuPDF-fel képpé renderelve Tesseracttal
+olvasva — `ocr` státusz —, így a vegyes PDF is jól jár; az olvashatatlan
+állomány terminális `empty` a metaadatban rögzített hibával; a Tesseract
+hiánya viszont konfigurációs hiba: a futás átírt sor nélkül szakad meg —
+végponton 503 —, és az érintett dokumentumok később újra sorra kerülnek;
+futtatás a `POST /archive/ocr/run` végponton, az éjszakai feladat a kinyerés
+után ezt is futtatja; idempotens migráció a `db/migrations/4.3_ocr.sql`
+alatt).
 
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve
