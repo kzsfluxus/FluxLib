@@ -266,7 +266,19 @@ válasz is archiválódik, csak a hálózati hiba számít sikertelennek, és eg
 hibás URL nem állítja meg a futást; éjszakai ütemezett futás az
 `ARCHIVE_CRAWL_HOUR` órában + manuális `POST /archive/run`; cél-CRUD és
 napló-lekérdezés az `/archive` végpontokon, `USER_MANAGE` joghoz kötve;
-idempotens migráció a `db/migrations/4.1_web_archive.sql` alatt).
+idempotens migráció a `db/migrations/4.1_web_archive.sql` alatt). A
+**4.2 — Tartalomkinyerés** is kész (a kinyerés a WARC-ok fölötti külön menet —
+a WARC marad az igazságforrás, a kinyerés jobb kinyerővel bármikor
+megismételhető: az `extract.py` a még feldolgozatlan sikeres letöltéseket
+WARC-onként egy olvasással veszi elő, és `trafilatura`-val nyeri ki a fő
+szöveget — navigáció és lábléc nélkül — a metaadatokkal (szerző, dátum,
+nyelv …) együtt, amelyek JSONB-ben tárolódnak az `archive_documents` táblában;
+letöltésenként egy sor készül `extracted`/`empty`/`unsupported` kimenetellel,
+így az újrafuttatás idempotens; a hiányzó WARC csak naplózódik, helyreállítás
+után az érintett letöltések újra sorra kerülnek; az éjszakai feladat a crawl
+után a kinyerést is futtatja, kézi indítás a `POST /archive/extract/run`
+végponton, böngészés a `GET /archive/documents` (+`/{id}`) végpontokon;
+idempotens migráció a `db/migrations/4.2_content_extraction.sql` alatt).
 
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve

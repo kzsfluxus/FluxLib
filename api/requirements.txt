@@ -10,6 +10,8 @@ pymarc==5.3.1            # MARC21 import (1.8)
 sentence-transformers==3.0.1   # szemantikus embedding (2.3), többnyelvű modell
 httpx==0.27.0            # Ollama-kliens (3.3) + webarchívum-letöltés (4.1) + a TestClient alapja
 warcio==1.7.4            # szabványos WARC-írás/olvasás (4.1)
+trafilatura==2.1.0       # fő szöveg + metaadat kinyerése HTML-ből (4.2)
+lxml_html_clean==0.4.5   # a trafilatura (justext) lxml.html.clean igénye (4.2)
 # Tesztek (1.3): a require_permission és a login lefedése
 pytest==8.2.2
 pytest-asyncio==0.23.7

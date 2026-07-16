@@ -9,7 +9,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20+%20pgvector-4169E1?logo=postgresql&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3%20+%20Vite-4FC08D?logo=vuedotjs&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
-![Status](https://img.shields.io/badge/fázis-4.1%20kész%20(4.%20fázis%20folyamatban)-brightgreen)
+![Status](https://img.shields.io/badge/fázis-4.2%20kész%20(4.%20fázis%20folyamatban)-brightgreen)
 
 ---
 
@@ -29,7 +29,7 @@
   - [Webes frontend (1.9)](#webes-frontend-19)
   - [Audit-napló + telepítés-ellenőrzés (1.10)](#audit-napló--telepítés-ellenőrzés-110)
   - [Keresés (2.1–2.5)](#keresés-2125)
-  - [Webarchívum (4.1)](#webarchívum-41)
+  - [Webarchívum (4.1–4.2)](#webarchívum-4142)
 - [Tesztek](#tesztek)
 - [Jelenlegi állapot](#jelenlegi-állapot)
 - [A fejlesztés következő lépései](#a-fejlesztés-következő-lépései)
@@ -158,6 +158,7 @@ api/                       # FastAPI alkalmazás
   knowledge.py             # RAG tudásbázis: darabolás + idempotens betöltés + keresés (3.4)
   rag.py                   # RAG-chatbot logika: küszöb, számozott kontextus, rendszerprompt (3.5)
   archive.py               # webarchívum: httpx letöltés + warcio WARC-írás + napló (4.1)
+  extract.py               # tartalomkinyerés: trafilatura fő szöveg + metaadat a WARC-okból (4.2)
   routers/auth.py          # POST /auth/login, GET /auth/me, GET /auth/protected (demó)
   routers/readers.py       # olvasó CRUD + kiskorú/kezes validáció (1.4)
   routers/catalog.py       # bib CRUD (1.5) + /search FTS (2.1) + /browse (2.2) + semantic/hybrid (2.4–2.5)
@@ -169,10 +170,10 @@ api/                       # FastAPI alkalmazás
   routers/ai.py            # POST /ai/generate (USER_MANAGE) + GET /ai/health (3.3)
   routers/knowledge.py     # tudásbázis: betöltés/lista/törlés + szemantikus /search (3.4)
   routers/chat.py          # POST /ai/chat — RAG-chatbot forráshivatkozással (3.5)
-  routers/archive.py       # webarchívum: cél-CRUD + POST /archive/run + napló (4.1)
+  routers/archive.py       # webarchívum: cél-CRUD + /run + napló (4.1) + /extract/run + dokumentumok (4.2)
   routers/audit.py         # GET /audit — audit-napló lekérdezése (USER_MANAGE, 1.10)
   conftest.py              # FakePool + dependency-override fixture-ök (teszt DB nélkül)
-  tests/                   # pytest: security, login/RBAC, readers, catalog, loans, reservations, fees, marc, audit, embeddings, preferences, recommendations, ai, knowledge, chat, archive
+  tests/                   # pytest: security, login/RBAC, readers, catalog, loans, reservations, fees, marc, audit, embeddings, preferences, recommendations, ai, knowledge, chat, archive, extract
   Dockerfile, requirements.txt
 db/
   schema.sql               # PostgreSQL séma + seed (első DB-indításkor automatikusan betöltődik)
@@ -423,7 +424,7 @@ ponton tér el érdemben:
 >   locally; queries and catalogue content never leave the system, with no
 >   external API calls.
 
-### Webarchívum (4.1)
+### Webarchívum (4.1–4.2)
 
 Ütemezett webcrawl szabványos **WARC** mentéssel: az archiválandó URL-lista az
 `archive_targets` táblában él, az éjszakai háttérfeladat (APScheduler,
@@ -433,7 +434,16 @@ fejrekord + válasz-rekordok) az `archive_data` kötetbe. Minden letöltés — 
 sikertelen is — az `archive_captures` naplótáblába kerül (HTTP-státusz,
 tartalomtípus, WARC-fájl és rekord-azonosító, illetve hibaüzenet); egy hibás
 URL nem állítja meg a futást. A nem-2xx válasz is archiválódik — egy 404 is a
-webhely hiteles pillanatképe. A végpontok `USER_MANAGE` joghoz kötöttek:
+webhely hiteles pillanatképe.
+
+A **tartalomkinyerés (4.2)** a WARC-ok fölötti külön menet: a `trafilatura` a
+fő szöveget nyeri ki (navigáció, lábléc és reklám nélkül) a metaadatokkal
+(szerző, dátum, nyelv …) együtt, amelyek **JSONB**-ben tárolódnak az
+`archive_documents` táblában. Letöltésenként egy sor készül
+`extracted` / `empty` / `unsupported` kimenetellel, így az újrafuttatás
+idempotens; a WARC marad az igazságforrás, a kinyerés később jobb kinyerővel
+is megismételhető. Az éjszakai feladat a crawl után a kinyerést is futtatja.
+A végpontok `USER_MANAGE` joghoz kötöttek:
 
 ```bash
 # cél felvétele, majd azonnali archív futás
@@ -445,9 +455,15 @@ curl -s -X POST localhost:8000/archive/run -H "Authorization: Bearer $TOKEN"
 
 # a letöltések naplója
 curl -s "localhost:8000/archive/captures" -H "Authorization: Bearer $TOKEN"
+
+# tartalomkinyerés a friss letöltésekből, majd a kinyert dokumentumok
+curl -s -X POST localhost:8000/archive/extract/run -H "Authorization: Bearer $TOKEN"
+# → {"scanned":1,"extracted":1,"empty":0,"unsupported":0,"missing_warc":0}
+curl -s "localhost:8000/archive/documents" -H "Authorization: Bearer $TOKEN"
 ```
 
-Meglévő adatbázishoz az idempotens migráció: `db/migrations/4.1_web_archive.sql`.
+Meglévő adatbázishoz az idempotens migrációk: `db/migrations/4.1_web_archive.sql`
+és `db/migrations/4.2_content_extraction.sql`.
 
 ## Tesztek
 
@@ -459,7 +475,8 @@ A tesztek élő adatbázis nélkül futnak (a poolt `FakePool`, a hitelesítést
 `dependency_overrides` helyettesíti). Lefedettség: security, login/RBAC, olvasók,
 katalógus, kölcsönzés, előjegyzés, késedelmi díj, MARC import, audit-napló,
 embeddingek és keresés, preferenciák és ajánló, AI/chat, tudásbázis, valamint a
-webarchívum (a letöltést `httpx.MockTransport` helyettesíti — hálózat nélkül).
+webarchívum és a tartalomkinyerés (a letöltést `httpx.MockTransport`
+helyettesíti, a kinyerés valódi WARC-fixture-ből fut — hálózat nélkül).
 
 ## Jelenlegi állapot
 
@@ -485,6 +502,7 @@ webarchívum (a letöltést `httpx.MockTransport` helyettesíti — hálózat n�
 - [x] 3.5 RAG-chatbot (`POST /ai/chat`: tudásbázis-alapú válasz forráshivatkozással; kontextuson kívüli kérdés elhárítva)
 - [x] 3.6 Frontend: ajánlások + chat (ajánlások az olvasói profilban, chat-panel a katalógusban; **3. fázis lezárva**)
 - [x] 4.1 Webcrawl + WARC archiválás (`archive_targets` URL-lista, éjszakai futás + `POST /archive/run`, `warcio` WARC-mentés, `archive_captures` napló)
+- [x] 4.2 Tartalomkinyerés (`trafilatura`: fő szöveg + metaadat JSONB-ben az `archive_documents` táblában; `POST /archive/extract/run`, idempotens)
 
 A teljes részfeladat-lista: `Konyvtari_rendszer_feladatlista.md`.
 
@@ -498,8 +516,9 @@ forrásmegjelöléssel válaszoló RAG-chatbot (3.5), valamint mindezek felület
 ajánlások az olvasói profilban és chat a katalógusban (3.6).
 
 **4. fázis — Digitális / webarchívum (folyamatban).**
-A **4.1 — Webcrawl + WARC archiválás** kész: ütemezett letöltés és szabványos
-WARC-mentés naplózással. A további lépések: tartalomkinyerés (4.2), OCR (4.3),
+A **4.1 — Webcrawl + WARC archiválás** (ütemezett letöltés és szabványos
+WARC-mentés naplózással) és a **4.2 — Tartalomkinyerés** (tiszta szöveg +
+metaadat a WARC-okból, JSONB-ben tárolva) kész. A további lépések: OCR (4.3),
 NLP-feldolgozás — kulcsszó, entitás, téma — (4.4), metaadat-indexelés (4.5) és
 természetes nyelvű különgyűjteményi keresőfelület (4.6).
 

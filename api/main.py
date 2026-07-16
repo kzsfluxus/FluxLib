@@ -5,7 +5,7 @@
 1.4–1.6 — olvasó / katalógus / kölcsönzés modulok.
 1.7 — éjszakai késedelmi-díj háttérfeladat (APScheduler).
 1.10 — audit-napló (lényeges műveletek naplózása + ``GET /audit``).
-4.1 — éjszakai webarchívum-futás (ütemezett letöltés + WARC-mentés).
+4.1–4.2 — éjszakai webarchívum-futás (letöltés + WARC-mentés + kinyerés).
 """
 
 import os
@@ -17,6 +17,7 @@ from fastapi import FastAPI
 
 from archive import run_archive
 from db import create_pool
+from extract import run_extraction
 from fees import apply_overdue_fees
 from routers import (
     ai,
@@ -41,6 +42,14 @@ OVERDUE_FEE_HOUR = int(os.environ.get("OVERDUE_FEE_HOUR", "2"))
 # Az éjszakai webarchívum-futás órája (4.1). Üres cél-lista mellett a futás
 # nem csinál semmit, így alapból is biztonságosan ütemezhető.
 ARCHIVE_CRAWL_HOUR = int(os.environ.get("ARCHIVE_CRAWL_HOUR", "3"))
+
+
+async def nightly_web_archive(pool) -> None:
+    """Éjszakai archív menet: letöltés + WARC-mentés (4.1), majd a friss
+    letöltések tartalomkinyerése (4.2). A kinyerés a maradékot is felszedi
+    (pl. egy korábbi félbeszakadt futásból) — idempotens."""
+    await run_archive(pool)
+    await run_extraction(pool)
 
 
 async def bootstrap_admin(pool) -> None:
@@ -85,10 +94,10 @@ async def lifespan(app: FastAPI):
         id="overdue_fees",
         replace_existing=True,
     )
-    # 4.1 — éjszakai webarchívum-futás. A crawl+WARC logika az
-    # alkalmazásrétegben (archive.run_archive) él; itt csak ütemezzük.
+    # 4.1–4.2 — éjszakai webarchívum-futás (crawl + kinyerés). A logika az
+    # alkalmazásrétegben (archive.py / extract.py) él; itt csak ütemezzük.
     scheduler.add_job(
-        run_archive,
+        nightly_web_archive,
         CronTrigger(hour=ARCHIVE_CRAWL_HOUR, minute=0),
         args=[app.state.pool],
         id="web_archive",

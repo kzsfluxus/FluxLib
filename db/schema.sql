@@ -250,6 +250,29 @@ CREATE INDEX idx_archive_captures_target ON archive_captures(target_id, captured
 CREATE INDEX idx_archive_captures_time   ON archive_captures(captured_at DESC);
 
 -- ------------------------------------------------------------
+-- Tartalomkinyerés (4.2)
+-- A WARC-okból kinyert fő szöveg + metaadat (trafilatura), JSONB-ben —
+-- egy sor letöltésenként (UNIQUE capture_id → az újrafuttatás idempotens).
+-- A státusz a kimenetelt rögzíti: 'extracted' (van szöveg), 'empty' (nincs
+-- kinyerhető tartalom), 'unsupported' (nem HTML) — így az újrafuttatás nem
+-- dolgozza fel őket újra. A WARC marad az igazságforrás: a kinyerés bármikor
+-- megismételhető (a sor törlése után) jobb kinyerővel is.
+-- ------------------------------------------------------------
+CREATE TABLE archive_documents (
+    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    capture_id   BIGINT UNIQUE NOT NULL REFERENCES archive_captures(id) ON DELETE CASCADE,
+    url          TEXT NOT NULL,
+    title        TEXT,
+    text         TEXT,          -- tiszta fő szöveg (navigáció/lábléc nélkül)
+    metadata     JSONB,         -- trafilatura metaadat (author, date, language, …)
+    status       VARCHAR(20) NOT NULL
+        CHECK (status IN ('extracted', 'empty', 'unsupported')),
+    extracted_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_archive_documents_status ON archive_documents(status);
+
+-- ------------------------------------------------------------
 -- Audit-napló (lényeges műveletek)
 -- ------------------------------------------------------------
 CREATE TABLE audit_log (

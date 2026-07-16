@@ -1,4 +1,4 @@
-"""Webarchívum végpontok (4.1).
+"""Webarchívum végpontok (4.1–4.2).
 
 - ``POST /archive/targets`` — archiválandó URL felvétele.
 - ``GET /archive/targets`` — a cél-lista.
@@ -8,11 +8,15 @@
 - ``POST /archive/run`` — manuális archív futás (ugyanaz, amit az éjszakai
   háttérfeladat hív).
 - ``GET /archive/captures`` — a letöltések naplója, szűrhetően.
+- ``POST /archive/extract/run`` — tartalomkinyerés a még feldolgozatlan
+  letöltésekből (4.2; az éjszakai feladat a crawl után ezt is futtatja).
+- ``GET /archive/documents`` (+ ``/{id}``) — a kinyert szövegek + metaadat.
 
 Minden végpont ``USER_MANAGE``: az archívum rendszer-infrastruktúra (mint a
 tudásbázis-kezelés), nem katalógusadat — az olvasói irány a 4.6 keresőfelület.
 """
 
+import json
 from uuid import UUID
 
 import asyncpg
@@ -21,6 +25,7 @@ from pydantic import BaseModel, Field, HttpUrl
 
 from archive import run_archive
 from audit import (
+    ARCHIVE_EXTRACT_RUN,
     ARCHIVE_RUN,
     ARCHIVE_TARGET_CREATE,
     ARCHIVE_TARGET_DELETE,
@@ -30,6 +35,7 @@ from audit import (
 )
 from db import get_pool
 from deps import require_permission
+from extract import run_extraction
 
 router = APIRouter(prefix="/archive", tags=["archive"])
 
@@ -74,6 +80,33 @@ class ArchiveRunResult(BaseModel):
     archived: int
     failed: int
     warc_file: str | None
+
+
+class ExtractionRunResult(BaseModel):
+    scanned: int
+    extracted: int
+    empty: int
+    unsupported: int
+    missing_warc: int
+
+
+class DocumentSummary(BaseModel):
+    """Egy kinyert dokumentum összegzése (szövegtörzs nélkül)."""
+
+    id: str
+    capture_id: int
+    url: str
+    title: str | None
+    status: str
+    text_chars: int
+    extracted_at: str
+
+
+class DocumentResponse(DocumentSummary):
+    """Teljes kinyert dokumentum: tiszta szöveg + trafilatura-metaadat."""
+
+    text: str | None
+    metadata: dict | None
 
 
 def _target_to_response(row) -> TargetResponse:
@@ -283,3 +316,102 @@ async def list_captures(
         )
         for r in rows
     ]
+
+
+# --- Tartalomkinyerés (4.2) --------------------------------------------------
+
+def _document_fields(row) -> dict:
+    return {
+        "id": str(row["id"]),
+        "capture_id": row["capture_id"],
+        "url": row["url"],
+        "title": row["title"],
+        "status": row["status"],
+        "text_chars": row["text_chars"],
+        "extracted_at": str(row["extracted_at"]),
+    }
+
+
+@router.post(
+    "/extract/run",
+    response_model=ExtractionRunResult,
+)
+async def run_extract(
+    user: dict = Depends(require_permission("USER_MANAGE")),
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Tartalomkinyerés a még feldolgozatlan letöltésekből (ugyanaz, amit az
+    éjszakai háttérfeladat futtat a crawl után). Idempotens: a már feldolgozott
+    letöltések — az üres és nem-HTML kimenetelűek is — kimaradnak."""
+    result = await run_extraction(pool)
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=ARCHIVE_EXTRACT_RUN,
+        details=result,
+    )
+    return result
+
+
+@router.get(
+    "/documents",
+    response_model=list[DocumentSummary],
+    dependencies=[Depends(require_permission("USER_MANAGE"))],
+)
+async def list_documents(
+    doc_status: str | None = Query(default=None, alias="status"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """A kinyert dokumentumok listája (legfrissebb elöl), állapot szerint
+    szűrhetően — a szövegtörzs helyett annak hosszával."""
+    conditions, args = [], []
+    if doc_status is not None:
+        args.append(doc_status)
+        conditions.append(f"status = ${len(args)}")
+    where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    args.extend([limit, offset])
+    rows = await pool.fetch(
+        f"""
+        SELECT id, capture_id, url, title, status,
+               coalesce(length(text), 0) AS text_chars, extracted_at
+        FROM archive_documents
+        {where}
+        ORDER BY extracted_at DESC, capture_id DESC
+        LIMIT ${len(args) - 1} OFFSET ${len(args)}
+        """,
+        *args,
+    )
+    return [DocumentSummary(**_document_fields(r)) for r in rows]
+
+
+@router.get(
+    "/documents/{document_id}",
+    response_model=DocumentResponse,
+    dependencies=[Depends(require_permission("USER_MANAGE"))],
+)
+async def get_document(
+    document_id: UUID,
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Egy kinyert dokumentum teljes tartalma: tiszta szöveg + metaadat."""
+    row = await pool.fetchrow(
+        """
+        SELECT id, capture_id, url, title, status, text, metadata,
+               coalesce(length(text), 0) AS text_chars, extracted_at
+        FROM archive_documents
+        WHERE id = $1
+        """,
+        document_id,
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="A dokumentum nem található."
+        )
+    metadata = row["metadata"]
+    return DocumentResponse(
+        **_document_fields(row),
+        text=row["text"],
+        metadata=json.loads(metadata) if isinstance(metadata, str) else metadata,
+    )
