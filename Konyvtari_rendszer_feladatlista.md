@@ -303,7 +303,22 @@ küszöb alatt kimarad, a kívülálló dokumentum témája NULL; a hiányzó mo
 503, átírt sor nélkül; futtatás a `POST /archive/nlp/run` végponton, az
 éjszakai menet immár letöltés → kinyerés → OCR → NLP; az annotációk a
 `GET /archive/documents/{id}` válaszában; idempotens migráció a
-`db/migrations/4.4_nlp.sql` alatt).
+`db/migrations/4.4_nlp.sql` alatt). A **4.5 — Metaadat + indexelés** is kész
+(az archivált tartalmak ugyanúgy kereshetők, mint a katalógus: az
+`archive_index.py` az AI-metaadatot — trafilatura-mezők + NLP-annotációk —
+Dublin Core JSONB-vé képezi le a MARC-import formátumával megegyezően —
+kulcsszavak + témaszavak → subject, hely-entitások → coverage —, és a 2.3-as
+embedding-pipeline modelljével a katalóguséval azonos vektortérbe embeddingeli
+a dokumentumokat, HNSW koszinusz-indexszel; a teljes szöveges kereséshez
+generált, súlyozott `search_vector` készül — cím > szöveg — a 2.1-es
+`hungarian_unaccent` konfigurációval, GIN indexszel; az indexelés idempotens
+és az NLP-annotálás után automatikusan újraindexel — `nlp_at > indexed_at` —;
+a modell hiánya 503, a már indexelt sorok érintetlenek; futtatás a
+`POST /archive/index/run` végponton, az éjszakai menet immár letöltés →
+kinyerés → OCR → NLP → indexelés; keresés a `GET /archive/search` — FTS,
+rangsorral — és a `GET /archive/search/semantic` — koszinusz-score —
+végpontokon, `CATALOG_READ` joggal; idempotens migráció a
+`db/migrations/4.5_archive_index.sql` alatt).
 
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve

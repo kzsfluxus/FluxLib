@@ -292,6 +292,34 @@ ALTER TABLE archive_documents
     ADD COLUMN nlp_at   TIMESTAMPTZ;
 
 -- ------------------------------------------------------------
+-- Metaadat + indexelés (4.5)
+-- Az archivált tartalmak ugyanúgy kereshetők, mint a katalógus:
+--   dublin_core — az AI-metaadat (trafilatura + NLP) DCMI-leképezése,
+--     a MARC-import dublin_core-jával azonos formában (listák, JSONB);
+--   embedding   — a 2.3-as pipeline modellje (384 dim), HNSW koszinusz-index;
+--   search_vector — generált, súlyozott tsvector (cím > szöveg) a 2.1-es
+--     hungarian_unaccent konfigurációval, GIN indexszel.
+-- Az indexed_at az indexelő menet jelzője; az NLP-annotálás után (nlp_at >
+-- indexed_at) a dokumentum újraindexelődik, hogy a kulcsszavak a Dublin
+-- Core-ba kerüljenek.
+-- ------------------------------------------------------------
+ALTER TABLE archive_documents
+    ADD COLUMN dublin_core JSONB,
+    ADD COLUMN embedding   vector(384),
+    ADD COLUMN indexed_at  TIMESTAMPTZ;
+
+ALTER TABLE archive_documents
+    ADD COLUMN search_vector tsvector
+    GENERATED ALWAYS AS (
+        setweight(to_tsvector('hungarian_unaccent', coalesce(title, '')), 'A') ||
+        setweight(to_tsvector('hungarian_unaccent', coalesce(text, '')),  'C')
+    ) STORED;
+
+CREATE INDEX idx_archive_documents_search    ON archive_documents USING GIN (search_vector);
+CREATE INDEX idx_archive_documents_embedding ON archive_documents
+    USING hnsw (embedding vector_cosine_ops);
+
+-- ------------------------------------------------------------
 -- Audit-napló (lényeges műveletek)
 -- ------------------------------------------------------------
 CREATE TABLE audit_log (

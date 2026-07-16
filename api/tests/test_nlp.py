@@ -214,6 +214,7 @@ def test_get_document_includes_annotations(app, client, use_pool):
         "keywords": json.dumps([{"keyword": "kulcsszó", "score": 0.91}]),
         "entities": json.dumps([{"text": "Budapest", "label": "LOC"}]),
         "topic": json.dumps({"id": 0, "label": "könyvtár", "words": ["könyvtár"]}),
+        "dublin_core": json.dumps({"title": ["Próba cikk"], "type": ["Text"]}),
         "text_chars": 7,
         "extracted_at": "2026-07-16 03:05:00+00",
     }

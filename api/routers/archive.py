@@ -14,11 +14,15 @@
   (4.3; hiányzó Tesseract → 503).
 - ``POST /archive/nlp/run`` — kulcsszó + entitás + téma annotálás (4.4;
   hiányzó modell → 503).
-- ``GET /archive/documents`` (+ ``/{id}``) — a kinyert szövegek + metaadat
-  és NLP-annotációk.
+- ``POST /archive/index/run`` — Dublin Core + embedding indexelés (4.5).
+- ``GET /archive/documents`` (+ ``/{id}``) — a kinyert szövegek + metaadat,
+  NLP-annotációk és Dublin Core.
+- ``GET /archive/search`` (+ ``/semantic``) — teljes szöveges / szemantikus
+  keresés az archívumban (4.5), a katalógus-keresés mintájára.
 
-Minden végpont ``USER_MANAGE``: az archívum rendszer-infrastruktúra (mint a
-tudásbázis-kezelés), nem katalógusadat — az olvasói irány a 4.6 keresőfelület.
+A kezelő végpontok ``USER_MANAGE``-hez kötöttek (az archívum rendszer-
+infrastruktúra, mint a tudásbázis-kezelés); a keresés ``CATALOG_READ`` — az
+olvasói/kutatói irány, amelyre a 4.6 keresőfelület épül.
 """
 
 import json
@@ -29,8 +33,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field, HttpUrl
 
 from archive import run_archive
+from archive_index import run_indexing
 from audit import (
     ARCHIVE_EXTRACT_RUN,
+    ARCHIVE_INDEX_RUN,
     ARCHIVE_NLP_RUN,
     ARCHIVE_OCR_RUN,
     ARCHIVE_RUN,
@@ -42,9 +48,12 @@ from audit import (
 )
 from db import get_pool
 from deps import require_permission
+from embeddings import Embedder, get_embedder
 from extract import run_extraction
+from knowledge import EmbeddingUnavailableError
 from nlp import NLPEngine, NLPUnavailableError, get_nlp, run_nlp
 from ocr import OCRUnavailableError, run_ocr
+from routers.catalog import _query_vector
 
 router = APIRouter(prefix="/archive", tags=["archive"])
 
@@ -116,6 +125,32 @@ class NLPRunResult(BaseModel):
     topics_assigned: int
 
 
+class IndexRunResult(BaseModel):
+    indexed: int
+
+
+class ArchiveSearchResult(BaseModel):
+    """Találat az archívumból — teljes szöveges kereséshez rangsorral."""
+
+    id: str
+    url: str
+    title: str | None
+    status: str
+    rank: float
+    extracted_at: str
+
+
+class ArchiveSemanticResult(BaseModel):
+    """Találat az archívumból — szemantikus kereséshez hasonlósági score-ral."""
+
+    id: str
+    url: str
+    title: str | None
+    status: str
+    score: float
+    extracted_at: str
+
+
 class DocumentSummary(BaseModel):
     """Egy kinyert dokumentum összegzése (szövegtörzs nélkül)."""
 
@@ -136,6 +171,7 @@ class DocumentResponse(DocumentSummary):
     keywords: list[dict] | None
     entities: list[dict] | None
     topic: dict | None
+    dublin_core: dict | None
 
 
 def _target_to_response(row) -> TargetResponse:
@@ -438,6 +474,123 @@ async def run_nlp_pass(
     return result
 
 
+@router.post(
+    "/index/run",
+    response_model=IndexRunResult,
+)
+async def run_index_pass(
+    user: dict = Depends(require_permission("USER_MANAGE")),
+    pool: asyncpg.Pool = Depends(get_pool),
+    embedder: Embedder = Depends(get_embedder),
+):
+    """Dublin Core + embedding indexelés (4.5; az éjszakai feladat az NLP után
+    ezt is futtatja). Idempotens: az NLP-annotálás után a dokumentum
+    újraindexelődik, hogy a kulcsszavak a Dublin Core-ba kerüljenek. A modell
+    hiánya 503 — a már indexelt dokumentumok érintetlenek maradnak."""
+    try:
+        result = await run_indexing(pool, embedder)
+    except EmbeddingUnavailableError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Az indexelés átmenetileg nem elérhető (embedding-modell).",
+        )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=ARCHIVE_INDEX_RUN,
+        details=result,
+    )
+    return result
+
+
+@router.get(
+    "/search",
+    response_model=list[ArchiveSearchResult],
+    dependencies=[Depends(require_permission("CATALOG_READ"))],
+)
+async def search_archive(
+    q: str = Query(min_length=1, description="Keresőkifejezés (cím / szöveg)"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Teljes szöveges keresés az archivált tartalmakban (4.5), a katalógus-
+    keresés mintájára: ékezet-toleráns (``hungarian_unaccent``), a bemenetet a
+    ``websearch_to_tsquery`` értelmezi, a rangsor a súlyozott ``search_vector``
+    (cím > szöveg) alapján ``ts_rank``-kal készül."""
+    if not q.strip():
+        return []
+    rows = await pool.fetch(
+        """
+        SELECT id, url, title, status, extracted_at,
+               ts_rank(search_vector, query) AS rank
+        FROM archive_documents,
+             websearch_to_tsquery('hungarian_unaccent', $1) AS query
+        WHERE search_vector @@ query
+        ORDER BY rank DESC, extracted_at DESC
+        LIMIT $2 OFFSET $3
+        """,
+        q,
+        limit,
+        offset,
+    )
+    return [
+        ArchiveSearchResult(
+            id=str(r["id"]),
+            url=r["url"],
+            title=r["title"],
+            status=r["status"],
+            rank=float(r["rank"]),
+            extracted_at=str(r["extracted_at"]),
+        )
+        for r in rows
+    ]
+
+
+@router.get(
+    "/search/semantic",
+    response_model=list[ArchiveSemanticResult],
+    dependencies=[Depends(require_permission("CATALOG_READ"))],
+)
+async def semantic_search_archive(
+    q: str = Query(min_length=1, description="Jelentés szerinti keresőkifejezés"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    pool: asyncpg.Pool = Depends(get_pool),
+    embedder: Embedder = Depends(get_embedder),
+):
+    """Szemantikus keresés az archívumban (4.5), a katalógus 2.4-es keresésének
+    mintájára: a lekérdezés embeddingje → pgvector koszinusz-hasonlóság a
+    dokumentum-vektorokon (``score = 1 - távolság``)."""
+    if not q.strip():
+        return []
+    qvec = await _query_vector(embedder, q)
+    rows = await pool.fetch(
+        """
+        SELECT id, url, title, status, extracted_at,
+               1 - (embedding <=> $1::vector) AS score
+        FROM archive_documents
+        WHERE embedding IS NOT NULL
+        ORDER BY embedding <=> $1::vector
+        LIMIT $2 OFFSET $3
+        """,
+        qvec,
+        limit,
+        offset,
+    )
+    return [
+        ArchiveSemanticResult(
+            id=str(r["id"]),
+            url=r["url"],
+            title=r["title"],
+            status=r["status"],
+            score=float(r["score"]),
+            extracted_at=str(r["extracted_at"]),
+        )
+        for r in rows
+    ]
+
+
 @router.get(
     "/documents",
     response_model=list[DocumentSummary],
@@ -485,7 +638,7 @@ async def get_document(
     row = await pool.fetchrow(
         """
         SELECT id, capture_id, url, title, status, text, metadata,
-               keywords, entities, topic,
+               keywords, entities, topic, dublin_core,
                coalesce(length(text), 0) AS text_chars, extracted_at
         FROM archive_documents
         WHERE id = $1
@@ -507,4 +660,5 @@ async def get_document(
         keywords=_jsonb(row["keywords"]),
         entities=_jsonb(row["entities"]),
         topic=_jsonb(row["topic"]),
+        dublin_core=_jsonb(row["dublin_core"]),
     )

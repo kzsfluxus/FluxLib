@@ -9,7 +9,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20+%20pgvector-4169E1?logo=postgresql&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3%20+%20Vite-4FC08D?logo=vuedotjs&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
-![Status](https://img.shields.io/badge/fázis-4.4%20kész%20(4.%20fázis%20folyamatban)-brightgreen)
+![Status](https://img.shields.io/badge/fázis-4.5%20kész%20(4.%20fázis%20folyamatban)-brightgreen)
 
 ---
 
@@ -29,7 +29,7 @@
   - [Webes frontend (1.9)](#webes-frontend-19)
   - [Audit-napló + telepítés-ellenőrzés (1.10)](#audit-napló--telepítés-ellenőrzés-110)
   - [Keresés (2.1–2.5)](#keresés-2125)
-  - [Webarchívum (4.1–4.4)](#webarchívum-4144)
+  - [Webarchívum (4.1–4.5)](#webarchívum-4145)
 - [Tesztek](#tesztek)
 - [Jelenlegi állapot](#jelenlegi-állapot)
 - [A fejlesztés következő lépései](#a-fejlesztés-következő-lépései)
@@ -161,6 +161,7 @@ api/                       # FastAPI alkalmazás
   extract.py               # tartalomkinyerés: trafilatura fő szöveg + metaadat a WARC-okból (4.2)
   ocr.py                   # OCR: Tesseract szöveg képekből/PDF-ekből, oldalankénti döntéssel (4.3)
   nlp.py                   # NLP: KeyBERT kulcsszavak + huspacy entitások + BERTopic témák (4.4)
+  archive_index.py         # metaadat + indexelés: AI-metaadat → Dublin Core + embedding (4.5)
   routers/auth.py          # POST /auth/login, GET /auth/me, GET /auth/protected (demó)
   routers/readers.py       # olvasó CRUD + kiskorú/kezes validáció (1.4)
   routers/catalog.py       # bib CRUD (1.5) + /search FTS (2.1) + /browse (2.2) + semantic/hybrid (2.4–2.5)
@@ -172,10 +173,10 @@ api/                       # FastAPI alkalmazás
   routers/ai.py            # POST /ai/generate (USER_MANAGE) + GET /ai/health (3.3)
   routers/knowledge.py     # tudásbázis: betöltés/lista/törlés + szemantikus /search (3.4)
   routers/chat.py          # POST /ai/chat — RAG-chatbot forráshivatkozással (3.5)
-  routers/archive.py       # webarchívum: cél-CRUD + /run + napló (4.1) + /extract/run + dokumentumok (4.2) + /ocr/run (4.3) + /nlp/run (4.4)
+  routers/archive.py       # webarchívum: cél-CRUD + /run + napló (4.1) + /extract/run + dokumentumok (4.2) + /ocr/run (4.3) + /nlp/run (4.4) + /index/run + keresés (4.5)
   routers/audit.py         # GET /audit — audit-napló lekérdezése (USER_MANAGE, 1.10)
   conftest.py              # FakePool + dependency-override fixture-ök (teszt DB nélkül)
-  tests/                   # pytest: security, login/RBAC, readers, catalog, loans, reservations, fees, marc, audit, embeddings, preferences, recommendations, ai, knowledge, chat, archive, extract, ocr, nlp
+  tests/                   # pytest: security, login/RBAC, readers, catalog, loans, reservations, fees, marc, audit, embeddings, preferences, recommendations, ai, knowledge, chat, archive, extract, ocr, nlp, archive_index
   Dockerfile, requirements.txt
 db/
   schema.sql               # PostgreSQL séma + seed (első DB-indításkor automatikusan betöltődik)
@@ -432,7 +433,7 @@ ponton tér el érdemben:
 >   locally; queries and catalogue content never leave the system, with no
 >   external API calls.
 
-### Webarchívum (4.1–4.4)
+### Webarchívum (4.1–4.5)
 
 Ütemezett webcrawl szabványos **WARC** mentéssel: az archiválandó URL-lista az
 `archive_targets` táblában él, az éjszakai háttérfeladat (APScheduler,
@@ -465,9 +466,19 @@ témát** társít: súlyozott kulcsszavak (KeyBERT, a katalógus embedding-
 modelljére építve), névelemek (huspacy magyar modell) és témák (BERTopic) —
 mind JSONB-ben. A kulcsszó+entitás dokumentumonként, idempotensen fut; a
 témamodell a teljes korpuszon illeszkedik újra minden futáskor (kis
-korpuszon kimarad), a témához nem tartozó dokumentum kívülálló marad. Az
-éjszakai menet immár: letöltés → kinyerés → OCR → NLP. A végpontok
-`USER_MANAGE` joghoz kötöttek:
+korpuszon kimarad), a témához nem tartozó dokumentum kívülálló marad.
+
+A **metaadat + indexelés (4.5)** teszi az archívumot úgy kereshetővé, mint a
+katalógust: az AI-metaadat **Dublin Core** JSONB-vé képződik le (a MARC-import
+formátumával megegyezően; a kulcsszavak és témaszavak tárgyszóként, a
+hely-entitások térbeli lefedettségként), a dokumentumok pedig a katalóguséval
+**azonos vektortérbe** embeddingelődnek (2.3-as pipeline, HNSW index), a
+teljes szöveges kereséshez generált, súlyozott `search_vector` készül
+(`hungarian_unaccent`, GIN). Az NLP-annotálás után a dokumentum automatikusan
+újraindexelődik. Keresés: `GET /archive/search` (FTS, rangsorral) és
+`GET /archive/search/semantic` (koszinusz-score) — `CATALOG_READ` joggal, a
+4.6 kutatói felület ezekre épül. Az éjszakai menet immár: letöltés → kinyerés
+→ OCR → NLP → indexelés. A kezelő végpontok `USER_MANAGE` joghoz kötöttek:
 
 ```bash
 # cél felvétele, majd azonnali archív futás
@@ -492,11 +503,17 @@ curl -s -X POST localhost:8000/archive/ocr/run -H "Authorization: Bearer $TOKEN"
 # kulcsszó + entitás + téma annotálás
 curl -s -X POST localhost:8000/archive/nlp/run -H "Authorization: Bearer $TOKEN"
 # → {"scanned":3,"annotated":3,"failed":0,"corpus":12,"topics_run":true,"topics_assigned":10}
+
+# Dublin Core + embedding indexelés, majd keresés az archívumban
+curl -s -X POST localhost:8000/archive/index/run -H "Authorization: Bearer $TOKEN"
+# → {"indexed":3}
+curl -s "localhost:8000/archive/search?q=árvíztűrő" -H "Authorization: Bearer $TOKEN"
+curl -s "localhost:8000/archive/search/semantic?q=régi árvizek a Tiszán" -H "Authorization: Bearer $TOKEN"
 ```
 
 Meglévő adatbázishoz az idempotens migrációk: `db/migrations/4.1_web_archive.sql`,
-`db/migrations/4.2_content_extraction.sql`, `db/migrations/4.3_ocr.sql` és
-`db/migrations/4.4_nlp.sql`.
+`db/migrations/4.2_content_extraction.sql`, `db/migrations/4.3_ocr.sql`,
+`db/migrations/4.4_nlp.sql` és `db/migrations/4.5_archive_index.sql`.
 
 ## Tesztek
 
@@ -508,10 +525,11 @@ A tesztek élő adatbázis nélkül futnak (a poolt `FakePool`, a hitelesítést
 `dependency_overrides` helyettesíti). Lefedettség: security, login/RBAC, olvasók,
 katalógus, kölcsönzés, előjegyzés, késedelmi díj, MARC import, audit-napló,
 embeddingek és keresés, preferenciák és ajánló, AI/chat, tudásbázis, valamint a
-webarchívum, a tartalomkinyerés, az OCR és az NLP (a letöltést
-`httpx.MockTransport`, az OCR- és NLP-motort determinisztikus fake
-helyettesíti; a kinyerés valódi WARC-fixture-ből, az OCR valódi PyMuPDF-fel
-épített PDF-ekből fut — hálózat, Tesseract és NLP-modellek nélkül).
+webarchívum, a tartalomkinyerés, az OCR, az NLP és az indexelés/keresés (a
+letöltést `httpx.MockTransport`, az OCR- és NLP-motort meg az embeddert
+determinisztikus fake helyettesíti; a kinyerés valódi WARC-fixture-ből, az OCR
+valódi PyMuPDF-fel épített PDF-ekből fut — hálózat, Tesseract és modellek
+nélkül).
 
 ## Jelenlegi állapot
 
@@ -540,6 +558,7 @@ helyettesíti; a kinyerés valódi WARC-fixture-ből, az OCR valódi PyMuPDF-fel
 - [x] 4.2 Tartalomkinyerés (`trafilatura`: fő szöveg + metaadat JSONB-ben az `archive_documents` táblában; `POST /archive/extract/run`, idempotens)
 - [x] 4.3 OCR (Tesseract `lang='hun'`: képek + szkennelt/vegyes PDF-ek kereshető szöveggé; PDF-szövegréteg OCR nélkül; `POST /archive/ocr/run`)
 - [x] 4.4 NLP-feldolgozás (KeyBERT kulcsszavak + huspacy entitások + BERTopic témák JSONB-ben; `POST /archive/nlp/run`)
+- [x] 4.5 Metaadat + indexelés (AI-metaadat → Dublin Core JSONB; embedding a katalógus vektorterébe + FTS `search_vector`; `GET /archive/search` + `/semantic`)
 
 A teljes részfeladat-lista: `Konyvtari_rendszer_feladatlista.md`.
 
@@ -556,10 +575,11 @@ ajánlások az olvasói profilban és chat a katalógusban (3.6).
 A **4.1 — Webcrawl + WARC archiválás** (ütemezett letöltés és szabványos
 WARC-mentés naplózással), a **4.2 — Tartalomkinyerés** (tiszta szöveg +
 metaadat a WARC-okból, JSONB-ben tárolva), a **4.3 — OCR** (képek és
-szkennelt PDF-ek kereshető szöveggé Tesseracttal) és a **4.4 —
-NLP-feldolgozás** (kulcsszó, entitás és téma a tartalmakhoz) kész. A további
-lépések: metaadat-indexelés (4.5) és természetes nyelvű különgyűjteményi
-keresőfelület (4.6).
+szkennelt PDF-ek kereshető szöveggé Tesseracttal), a **4.4 —
+NLP-feldolgozás** (kulcsszó, entitás és téma a tartalmakhoz) és a **4.5 —
+Metaadat + indexelés** (Dublin Core + embedding: az archívum ugyanúgy
+kereshető, mint a katalógus) kész. A hátralévő lépés: természetes nyelvű
+különgyűjteményi keresőfelület (4.6).
 
 A részletes, függőség-rendezett feladatlista — minden lépésnél a `függ:` és a
 `kész, ha:` feltétellel — a `Konyvtari_rendszer_feladatlista.md` fájlban található.
