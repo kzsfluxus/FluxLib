@@ -13,6 +13,7 @@ from db import get_pool
 from embeddings import EMBEDDING_DIM, get_embedder
 from routers import (
     ai,
+    archive,
     audit,
     auth,
     catalog,
@@ -78,6 +79,7 @@ def build_app() -> FastAPI:
     app.include_router(ai.router)
     app.include_router(chat.router)
     app.include_router(knowledge.router)
+    app.include_router(archive.router)
     app.include_router(audit.router)
     return app
 

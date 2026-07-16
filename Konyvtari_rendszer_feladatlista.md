@@ -253,8 +253,20 @@ katalógus-nézetben kapcsolható „Könyvtári asszisztens" chat-panel a
 `POST /ai/chat`-re építve: forráshivatkozások a válasz alatt, a fedezet
 nélküli válasz borostyán színnel, az LLM/embedding kiesése — 503/504 — a
 beszélgetésben jelezve; i18n kulcsok en/hu/fr/de nyelven, kulcs-paritás
-ellenőrizve). A 4. fázis (digitális/webarchívum) csak valós igény esetén
-indul.
+ellenőrizve).
+
+A **4. fázis (digitális/webarchívum)** valós igény alapján elindult: a
+**4.1 — Webcrawl + WARC archiválás** kész (az archiválandó URL-lista az
+`archive_targets` táblában él — `is_active` kapcsolóval szüneteltethető a
+napló megtartásával —, a letöltések naplója az append-only `archive_captures`
+táblában; egy futás — `archive.run_archive` — az aktív célokat httpx-szel
+letölti, és egyetlen időbélyeges, tömörített WARC állományba írja — warcinfo
+fejrekord + válasz-rekordok, `warcio` — az `archive_data` kötetbe; a nem-2xx
+válasz is archiválódik, csak a hálózati hiba számít sikertelennek, és egy
+hibás URL nem állítja meg a futást; éjszakai ütemezett futás az
+`ARCHIVE_CRAWL_HOUR` órában + manuális `POST /archive/run`; cél-CRUD és
+napló-lekérdezés az `/archive` végpontokon, `USER_MANAGE` joghoz kötve;
+idempotens migráció a `db/migrations/4.1_web_archive.sql` alatt).
 
 A többnyelvű felület (EN alap + HU/FR/DE) az *Átfogó elvek* közt szerepel, és az
 **1.9 — webes frontend** részben valósul meg; az i18n erőforrás-struktúra előkészítve

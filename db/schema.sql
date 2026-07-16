@@ -215,6 +215,41 @@ CREATE INDEX idx_knowledge_embedding ON knowledge_chunks
     USING hnsw (embedding vector_cosine_ops);
 
 -- ------------------------------------------------------------
+-- Webarchívum (4.1)
+-- Az archiválandó URL-lista (célok) + a letöltések naplója. A tényleges
+-- tartalom szabványos WARC állományokban él a fájlrendszeren (archive_data
+-- kötet); az adatbázis csak a célokat és a futások naplóját tárolja. A
+-- `warc_file` fájlnév (nem teljes útvonal): a könyvtár telepítési beállítás
+-- (ARCHIVE_DIR), nem adat. Cél törlésekor a naplósorok megmaradnak
+-- (SET NULL + denormalizált url).
+-- ------------------------------------------------------------
+CREATE TABLE archive_targets (
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    url        TEXT UNIQUE NOT NULL,
+    title      VARCHAR(255),                     -- emberi olvasható megnevezés
+    is_active  BOOLEAN NOT NULL DEFAULT TRUE,    -- szüneteltethető a napló megtartásával
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE archive_captures (
+    id             BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    target_id      UUID REFERENCES archive_targets(id) ON DELETE SET NULL,
+    url            TEXT NOT NULL,                -- a cél URL a futáskor (denormalizált)
+    status         VARCHAR(20) NOT NULL
+        CHECK (status IN ('success', 'failed')),
+    http_status    INTEGER,                      -- a szerver válasza (a 404 is archiválódik)
+    content_type   VARCHAR(255),
+    content_length BIGINT,
+    warc_file      VARCHAR(255),                 -- melyik WARC állományba került
+    warc_record_id VARCHAR(100),                 -- WARC-Record-ID az állományon belül
+    error          TEXT,                         -- hibaüzenet sikertelen letöltésnél
+    captured_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_archive_captures_target ON archive_captures(target_id, captured_at DESC);
+CREATE INDEX idx_archive_captures_time   ON archive_captures(captured_at DESC);
+
+-- ------------------------------------------------------------
 -- Audit-napló (lényeges műveletek)
 -- ------------------------------------------------------------
 CREATE TABLE audit_log (

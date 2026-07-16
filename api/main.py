@@ -5,6 +5,7 @@
 1.4–1.6 — olvasó / katalógus / kölcsönzés modulok.
 1.7 — éjszakai késedelmi-díj háttérfeladat (APScheduler).
 1.10 — audit-napló (lényeges műveletek naplózása + ``GET /audit``).
+4.1 — éjszakai webarchívum-futás (ütemezett letöltés + WARC-mentés).
 """
 
 import os
@@ -14,10 +15,12 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 from fastapi import FastAPI
 
+from archive import run_archive
 from db import create_pool
 from fees import apply_overdue_fees
 from routers import (
     ai,
+    archive,
     audit,
     auth,
     catalog,
@@ -34,6 +37,10 @@ from security import hash_password
 
 # Az éjszakai díjszámítás órája (helyi idő szerint), env-ből felülírható.
 OVERDUE_FEE_HOUR = int(os.environ.get("OVERDUE_FEE_HOUR", "2"))
+
+# Az éjszakai webarchívum-futás órája (4.1). Üres cél-lista mellett a futás
+# nem csinál semmit, így alapból is biztonságosan ütemezhető.
+ARCHIVE_CRAWL_HOUR = int(os.environ.get("ARCHIVE_CRAWL_HOUR", "3"))
 
 
 async def bootstrap_admin(pool) -> None:
@@ -78,6 +85,15 @@ async def lifespan(app: FastAPI):
         id="overdue_fees",
         replace_existing=True,
     )
+    # 4.1 — éjszakai webarchívum-futás. A crawl+WARC logika az
+    # alkalmazásrétegben (archive.run_archive) él; itt csak ütemezzük.
+    scheduler.add_job(
+        run_archive,
+        CronTrigger(hour=ARCHIVE_CRAWL_HOUR, minute=0),
+        args=[app.state.pool],
+        id="web_archive",
+        replace_existing=True,
+    )
     scheduler.start()
     app.state.scheduler = scheduler
 
@@ -100,6 +116,7 @@ app.include_router(recommendations.router)
 app.include_router(ai.router)
 app.include_router(chat.router)
 app.include_router(knowledge.router)
+app.include_router(archive.router)
 app.include_router(audit.router)
 
 

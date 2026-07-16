@@ -32,8 +32,14 @@ services:
       OLLAMA_URL: ${OLLAMA_URL:-http://ollama:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
       OLLAMA_TIMEOUT_SECONDS: ${OLLAMA_TIMEOUT_SECONDS:-60}
+      ARCHIVE_DIR: /data/archive
+      ARCHIVE_CRAWL_HOUR: ${ARCHIVE_CRAWL_HOUR:-3}
+      ARCHIVE_FETCH_TIMEOUT_SECONDS: ${ARCHIVE_FETCH_TIMEOUT_SECONDS:-30}
     ports:
       - "8000:8000"
+    volumes:
+      # A webarchívum WARC állományai (4.1) — az adatbázis csak a naplót tárolja.
+      - archive_data:/data/archive
     depends_on:
       db:
         condition: service_healthy
@@ -58,3 +64,4 @@ services:
 volumes:
   db_data:
   ollama_data:
+  archive_data:

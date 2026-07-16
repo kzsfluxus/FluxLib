@@ -1,0 +1,285 @@
+"""Webarchívum végpontok (4.1).
+
+- ``POST /archive/targets`` — archiválandó URL felvétele.
+- ``GET /archive/targets`` — a cél-lista.
+- ``PATCH /archive/targets/{id}`` — megnevezés / aktív állapot módosítása
+  (szüneteltetés a napló megtartásával).
+- ``DELETE /archive/targets/{id}`` — cél törlése (a naplósorai megmaradnak).
+- ``POST /archive/run`` — manuális archív futás (ugyanaz, amit az éjszakai
+  háttérfeladat hív).
+- ``GET /archive/captures`` — a letöltések naplója, szűrhetően.
+
+Minden végpont ``USER_MANAGE``: az archívum rendszer-infrastruktúra (mint a
+tudásbázis-kezelés), nem katalógusadat — az olvasói irány a 4.6 keresőfelület.
+"""
+
+from uuid import UUID
+
+import asyncpg
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field, HttpUrl
+
+from archive import run_archive
+from audit import (
+    ARCHIVE_RUN,
+    ARCHIVE_TARGET_CREATE,
+    ARCHIVE_TARGET_DELETE,
+    ARCHIVE_TARGET_UPDATE,
+    ENTITY_ARCHIVE_TARGET,
+    record_audit,
+)
+from db import get_pool
+from deps import require_permission
+
+router = APIRouter(prefix="/archive", tags=["archive"])
+
+
+class TargetCreate(BaseModel):
+    url: HttpUrl
+    title: str | None = Field(default=None, max_length=255)
+    is_active: bool = True
+
+
+class TargetUpdate(BaseModel):
+    title: str | None = Field(default=None, max_length=255)
+    is_active: bool | None = None
+
+
+class TargetResponse(BaseModel):
+    id: str
+    url: str
+    title: str | None
+    is_active: bool
+    created_at: str
+
+
+class CaptureResponse(BaseModel):
+    """Egy letöltés naplósora (az `archive_captures` táblából)."""
+
+    id: int
+    target_id: str | None
+    url: str
+    status: str
+    http_status: int | None
+    content_type: str | None
+    content_length: int | None
+    warc_file: str | None
+    warc_record_id: str | None
+    error: str | None
+    captured_at: str
+
+
+class ArchiveRunResult(BaseModel):
+    targets: int
+    archived: int
+    failed: int
+    warc_file: str | None
+
+
+def _target_to_response(row) -> TargetResponse:
+    return TargetResponse(
+        id=str(row["id"]),
+        url=row["url"],
+        title=row["title"],
+        is_active=row["is_active"],
+        created_at=str(row["created_at"]),
+    )
+
+
+# --- Célok (URL-lista) -----------------------------------------------------
+
+@router.post(
+    "/targets",
+    response_model=TargetResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_target(
+    data: TargetCreate,
+    user: dict = Depends(require_permission("USER_MANAGE")),
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Új archiválandó URL felvétele a cél-listára."""
+    try:
+        row = await pool.fetchrow(
+            """
+            INSERT INTO archive_targets (url, title, is_active)
+            VALUES ($1, $2, $3)
+            RETURNING id, url, title, is_active, created_at
+            """,
+            str(data.url),
+            data.title,
+            data.is_active,
+        )
+    except asyncpg.UniqueViolationError:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ez az URL már szerepel a cél-listán.",
+        )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=ARCHIVE_TARGET_CREATE,
+        entity_type=ENTITY_ARCHIVE_TARGET,
+        entity_id=row["id"],
+        details={"url": row["url"]},
+    )
+    return _target_to_response(row)
+
+
+@router.get(
+    "/targets",
+    response_model=list[TargetResponse],
+    dependencies=[Depends(require_permission("USER_MANAGE"))],
+)
+async def list_targets(pool: asyncpg.Pool = Depends(get_pool)):
+    """Az archiválandó célok listája."""
+    rows = await pool.fetch(
+        """
+        SELECT id, url, title, is_active, created_at
+        FROM archive_targets
+        ORDER BY created_at
+        """
+    )
+    return [_target_to_response(r) for r in rows]
+
+
+@router.patch(
+    "/targets/{target_id}",
+    response_model=TargetResponse,
+)
+async def update_target(
+    target_id: UUID,
+    data: TargetUpdate,
+    user: dict = Depends(require_permission("USER_MANAGE")),
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Cél megnevezésének / aktív állapotának módosítása.
+
+    Az ``is_active = false`` szünetelteti a cél archiválását a naplója
+    megtartásával. (A nem küldött mező változatlan marad.)
+    """
+    row = await pool.fetchrow(
+        """
+        UPDATE archive_targets
+        SET title = COALESCE($2, title), is_active = COALESCE($3, is_active)
+        WHERE id = $1
+        RETURNING id, url, title, is_active, created_at
+        """,
+        target_id,
+        data.title,
+        data.is_active,
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="A cél nem található."
+        )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=ARCHIVE_TARGET_UPDATE,
+        entity_type=ENTITY_ARCHIVE_TARGET,
+        entity_id=row["id"],
+        details={"title": row["title"], "is_active": row["is_active"]},
+    )
+    return _target_to_response(row)
+
+
+@router.delete(
+    "/targets/{target_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+async def delete_target(
+    target_id: UUID,
+    user: dict = Depends(require_permission("USER_MANAGE")),
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Cél törlése. A hozzá tartozó naplósorok megmaradnak (target_id → NULL)."""
+    row = await pool.fetchrow(
+        "DELETE FROM archive_targets WHERE id = $1 RETURNING id, url", target_id
+    )
+    if row is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND, detail="A cél nem található."
+        )
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=ARCHIVE_TARGET_DELETE,
+        entity_type=ENTITY_ARCHIVE_TARGET,
+        entity_id=row["id"],
+        details={"url": row["url"]},
+    )
+
+
+# --- Futás + napló ---------------------------------------------------------
+
+@router.post(
+    "/run",
+    response_model=ArchiveRunResult,
+)
+async def run(
+    user: dict = Depends(require_permission("USER_MANAGE")),
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """Archív futás manuális indítása (ugyanaz, amit az éjszakai háttérfeladat
+    hív). Az aktív célok egy új WARC állományba töltődnek le; minden letöltés
+    naplózódik, egy hibás URL nem állítja meg a futást."""
+    result = await run_archive(pool)
+    await record_audit(
+        pool,
+        actor_user_id=user["id"],
+        action=ARCHIVE_RUN,
+        details=result,
+    )
+    return result
+
+
+@router.get(
+    "/captures",
+    response_model=list[CaptureResponse],
+    dependencies=[Depends(require_permission("USER_MANAGE"))],
+)
+async def list_captures(
+    target_id: UUID | None = Query(default=None),
+    capture_status: str | None = Query(default=None, alias="status"),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    pool: asyncpg.Pool = Depends(get_pool),
+):
+    """A letöltések naplója (legfrissebb elöl), cél és állapot szerint szűrhetően."""
+    conditions, args = [], []
+    if target_id is not None:
+        args.append(target_id)
+        conditions.append(f"target_id = ${len(args)}")
+    if capture_status is not None:
+        args.append(capture_status)
+        conditions.append(f"status = ${len(args)}")
+    where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+    args.extend([limit, offset])
+    rows = await pool.fetch(
+        f"""
+        SELECT id, target_id, url, status, http_status, content_type,
+               content_length, warc_file, warc_record_id, error, captured_at
+        FROM archive_captures
+        {where}
+        ORDER BY captured_at DESC, id DESC
+        LIMIT ${len(args) - 1} OFFSET ${len(args)}
+        """,
+        *args,
+    )
+    return [
+        CaptureResponse(
+            id=r["id"],
+            target_id=str(r["target_id"]) if r["target_id"] is not None else None,
+            url=r["url"],
+            status=r["status"],
+            http_status=r["http_status"],
+            content_type=r["content_type"],
+            content_length=r["content_length"],
+            warc_file=r["warc_file"],
+            warc_record_id=r["warc_record_id"],
+            error=r["error"],
+            captured_at=str(r["captured_at"]),
+        )
+        for r in rows
+    ]

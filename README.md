@@ -9,7 +9,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16%20+%20pgvector-4169E1?logo=postgresql&logoColor=white)
 ![Vue](https://img.shields.io/badge/Vue-3%20+%20Vite-4FC08D?logo=vuedotjs&logoColor=white)
 ![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker&logoColor=white)
-![Status](https://img.shields.io/badge/fázis-3.6%20kész%20(3.%20fázis%20lezárva)-brightgreen)
+![Status](https://img.shields.io/badge/fázis-4.1%20kész%20(4.%20fázis%20folyamatban)-brightgreen)
 
 ---
 
@@ -29,6 +29,7 @@
   - [Webes frontend (1.9)](#webes-frontend-19)
   - [Audit-napló + telepítés-ellenőrzés (1.10)](#audit-napló--telepítés-ellenőrzés-110)
   - [Keresés (2.1–2.5)](#keresés-2125)
+  - [Webarchívum (4.1)](#webarchívum-41)
 - [Tesztek](#tesztek)
 - [Jelenlegi állapot](#jelenlegi-állapot)
 - [A fejlesztés következő lépései](#a-fejlesztés-következő-lépései)
@@ -151,21 +152,37 @@ api/                       # FastAPI alkalmazás
   fees.py                  # késedelmi díj: compute_overdue_fee + apply_overdue_fees (1.7)
   marc.py                  # MARC21 → bib/példányok leképezés + Dublin Core (pymarc, 1.8)
   audit.py                 # audit-napló: record_audit (best-effort) + művelet-kódok (1.10)
+  embeddings.py            # szemantikus embeddingek: sentence-transformers, lusta betöltés (2.3)
+  preferences.py           # olvasói preferencia-vektor: súlyozott, lecsengő átlag (3.1)
+  llm.py                   # helyi LLM: Ollama httpx-kliens, prompt-sablon, típusos hibák (3.3)
+  knowledge.py             # RAG tudásbázis: darabolás + idempotens betöltés + keresés (3.4)
+  rag.py                   # RAG-chatbot logika: küszöb, számozott kontextus, rendszerprompt (3.5)
+  archive.py               # webarchívum: httpx letöltés + warcio WARC-írás + napló (4.1)
   routers/auth.py          # POST /auth/login, GET /auth/me, GET /auth/protected (demó)
   routers/readers.py       # olvasó CRUD + kiskorú/kezes validáció (1.4)
-  routers/catalog.py       # bibliográfiai rekord + példányok CRUD (1.5)
+  routers/catalog.py       # bib CRUD (1.5) + /search FTS (2.1) + /browse (2.2) + semantic/hybrid (2.4–2.5)
   routers/marc_import.py   # POST /catalog/import/marc — .mrc feltöltés → katalógus (1.8)
   routers/loans.py         # kölcsönzés / visszavétel / hosszabbítás (1.6) + POST /overdue/run (1.7)
   routers/reservations.py  # cím szintű előjegyzési sor (1.6)
+  routers/preferences.py   # GET /readers/{id}/preference + rebuild végpontok (3.1)
+  routers/recommendations.py  # GET /readers/{id}/recommendations — tartalom-alapú ajánló (3.2)
+  routers/ai.py            # POST /ai/generate (USER_MANAGE) + GET /ai/health (3.3)
+  routers/knowledge.py     # tudásbázis: betöltés/lista/törlés + szemantikus /search (3.4)
+  routers/chat.py          # POST /ai/chat — RAG-chatbot forráshivatkozással (3.5)
+  routers/archive.py       # webarchívum: cél-CRUD + POST /archive/run + napló (4.1)
   routers/audit.py         # GET /audit — audit-napló lekérdezése (USER_MANAGE, 1.10)
   conftest.py              # FakePool + dependency-override fixture-ök (teszt DB nélkül)
-  tests/                   # pytest: security, login/RBAC, readers, catalog, loans, reservations, fees, marc, audit
+  tests/                   # pytest: security, login/RBAC, readers, catalog, loans, reservations, fees, marc, audit, embeddings, preferences, recommendations, ai, knowledge, chat, archive
   Dockerfile, requirements.txt
 db/
   schema.sql               # PostgreSQL séma + seed (első DB-indításkor automatikusan betöltődik)
+  migrations/              # idempotens migrációk meglévő adatbázishoz (2.1 … 4.1)
   sample/sample.mrc        # minta MARC21 állomány az import teszteléséhez (1.8)
+  knowledge/               # minta RAG-források: szabályzat, GYIK, nyitvatartás (3.4)
 scripts/
   deploy_check.sh          # telepítés-ellenőrzés: tiszta Compose-indulás + tesztek (1.10)
+  backfill_embeddings.py   # hiányzó rekord-embeddingek visszamenőleges feltöltése (2.3)
+  load_knowledge.py        # a db/knowledge/*.md betöltése a RAG tudásbázisba (3.4)
 frontend/                  # Vue 3 + Vite + TypeScript + Tailwind SPA (1.9)
   i18n/locales/            # en/hu/fr/de fordítások (igazságforrás; check_keys.py ellenőrzi a paritást)
   src/
@@ -176,8 +193,8 @@ frontend/                  # Vue 3 + Vite + TypeScript + Tailwind SPA (1.9)
     views/                 # Login, Catalog(+record), Patrons(+detail), Circulation
     components/            # AppHeader, LanguageSwitcher, StatusBadge, ActiveLoansTable
   Dockerfile, nginx.conf   # build → nginx szolgálja a dist-et, /api → api:8000 proxy
-docker-compose.yml         # db + api + web (frontend a :8080-on)
-.env.example               # DB_PASSWORD, JWT_SECRET, BOOTSTRAP_ADMIN_*, OVERDUE_FEE_*
+docker-compose.yml         # db + api + web + ollama; archive_data kötet a WARC-oknak (4.1)
+.env.example               # DB_PASSWORD, JWT_SECRET, BOOTSTRAP_ADMIN_*, OVERDUE_FEE_*, EMBEDDING_MODEL, PREFERENCE_HALF_LIFE_DAYS, OLLAMA_*, KNOWLEDGE_CHUNK_CHARS, RAG_*, ARCHIVE_*
 ```
 
 ## Indítás
@@ -223,6 +240,13 @@ A beállítások a `.env` fájlból jönnek (sablon: `.env.example`).
 | `OVERDUE_FEE_PER_DAY`                               | Napi díjtétel.                                                                                |
 | `OVERDUE_FEE_MAX`                                   | Kölcsönzésenkénti maximált díj.                                                               |
 | `OVERDUE_FEE_GRACE_DAYS`                            | Türelmi napok száma.                                                                          |
+| `EMBEDDING_MODEL`                                   | A sentence-transformers modell a szemantikus embeddingekhez (2.3).                            |
+| `PREFERENCE_HALF_LIFE_DAYS`                         | Az olvasói előzmény-események súlyának fél-élete napokban (3.1).                              |
+| `OLLAMA_URL` / `OLLAMA_MODEL` / `OLLAMA_TIMEOUT_SECONDS` | A helyi LLM elérése és modellje (3.3). Az API az Ollama nélkül is működik.               |
+| `KNOWLEDGE_CHUNK_CHARS`                             | Egy tudásbázis-darab célhossza karakterben (3.4).                                             |
+| `RAG_MIN_SCORE` / `RAG_TOP_K`                       | A chatbot fedezeti küszöbe és a kontextusba kerülő darabszám (3.5).                           |
+| `ARCHIVE_CRAWL_HOUR`                                | Az éjszakai webarchívum-futás órája (4.1).                                                    |
+| `ARCHIVE_FETCH_TIMEOUT_SECONDS`                     | Egy archív letöltés időkorlátja másodpercben (4.1).                                           |
 
 ## Funkciók
 
@@ -399,6 +423,32 @@ ponton tér el érdemben:
 >   locally; queries and catalogue content never leave the system, with no
 >   external API calls.
 
+### Webarchívum (4.1)
+
+Ütemezett webcrawl szabványos **WARC** mentéssel: az archiválandó URL-lista az
+`archive_targets` táblában él, az éjszakai háttérfeladat (APScheduler,
+`ARCHIVE_CRAWL_HOUR`) az aktív célokat letölti (`httpx`), és futásonként
+egyetlen időbélyeges, tömörített WARC állományba írja (`warcio`; warcinfo
+fejrekord + válasz-rekordok) az `archive_data` kötetbe. Minden letöltés — a
+sikertelen is — az `archive_captures` naplótáblába kerül (HTTP-státusz,
+tartalomtípus, WARC-fájl és rekord-azonosító, illetve hibaüzenet); egy hibás
+URL nem állítja meg a futást. A nem-2xx válasz is archiválódik — egy 404 is a
+webhely hiteles pillanatképe. A végpontok `USER_MANAGE` joghoz kötöttek:
+
+```bash
+# cél felvétele, majd azonnali archív futás
+curl -s -X POST localhost:8000/archive/targets \
+  -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" \
+  -d '{"url": "https://example.hu/", "title": "Példa webhely"}'
+curl -s -X POST localhost:8000/archive/run -H "Authorization: Bearer $TOKEN"
+# → {"targets":1,"archived":1,"failed":0,"warc_file":"fluxlib-20260716-...warc.gz"}
+
+# a letöltések naplója
+curl -s "localhost:8000/archive/captures" -H "Authorization: Bearer $TOKEN"
+```
+
+Meglévő adatbázishoz az idempotens migráció: `db/migrations/4.1_web_archive.sql`.
+
 ## Tesztek
 
 ```bash
@@ -407,7 +457,9 @@ cd api && pip install -r requirements.txt && pytest
 
 A tesztek élő adatbázis nélkül futnak (a poolt `FakePool`, a hitelesítést
 `dependency_overrides` helyettesíti). Lefedettség: security, login/RBAC, olvasók,
-katalógus, kölcsönzés, előjegyzés, késedelmi díj, MARC import, audit-napló.
+katalógus, kölcsönzés, előjegyzés, késedelmi díj, MARC import, audit-napló,
+embeddingek és keresés, preferenciák és ajánló, AI/chat, tudásbázis, valamint a
+webarchívum (a letöltést `httpx.MockTransport` helyettesíti — hálózat nélkül).
 
 ## Jelenlegi állapot
 
@@ -432,6 +484,7 @@ katalógus, kölcsönzés, előjegyzés, késedelmi díj, MARC import, audit-nap
 - [x] 3.4 RAG tudásbázis (`knowledge_chunks` + HNSW; darabolás + embedding; `GET /knowledge/search` forrásmegjelöléssel)
 - [x] 3.5 RAG-chatbot (`POST /ai/chat`: tudásbázis-alapú válasz forráshivatkozással; kontextuson kívüli kérdés elhárítva)
 - [x] 3.6 Frontend: ajánlások + chat (ajánlások az olvasói profilban, chat-panel a katalógusban; **3. fázis lezárva**)
+- [x] 4.1 Webcrawl + WARC archiválás (`archive_targets` URL-lista, éjszakai futás + `POST /archive/run`, `warcio` WARC-mentés, `archive_captures` napló)
 
 A teljes részfeladat-lista: `Konyvtari_rendszer_feladatlista.md`.
 
@@ -444,10 +497,11 @@ ajánló (3.2), helyi LLM integráció Ollamával (3.3), RAG tudásbázis (3.4),
 forrásmegjelöléssel válaszoló RAG-chatbot (3.5), valamint mindezek felülete:
 ajánlások az olvasói profilban és chat a katalógusban (3.6).
 
-**4. fázis — Digitális / webarchívum (csak valós igény esetén).**
-Webcrawl + WARC archiválás, tartalomkinyerés, OCR, NLP-feldolgozás (kulcsszó,
-entitás, téma), metaadat-indexelés és természetes nyelvű különgyűjteményi
-keresőfelület.
+**4. fázis — Digitális / webarchívum (folyamatban).**
+A **4.1 — Webcrawl + WARC archiválás** kész: ütemezett letöltés és szabványos
+WARC-mentés naplózással. A további lépések: tartalomkinyerés (4.2), OCR (4.3),
+NLP-feldolgozás — kulcsszó, entitás, téma — (4.4), metaadat-indexelés (4.5) és
+természetes nyelvű különgyűjteményi keresőfelület (4.6).
 
 A részletes, függőség-rendezett feladatlista — minden lépésnél a `függ:` és a
 `kész, ha:` feltétellel — a `Konyvtari_rendszer_feladatlista.md` fájlban található.
